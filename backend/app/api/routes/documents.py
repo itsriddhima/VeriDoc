@@ -1,0 +1,132 @@
+
+"""API endpoints for document ingestion and management."""
+
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    HTTPException,
+    Response,
+    UploadFile,
+    status,
+)
+from fastapi.responses import FileResponse
+
+from app.core.config import settings
+from app.schemas.document import DocumentUploadResponse
+from app.services.document_service import (
+    DocumentService,
+    DocumentValidationError,
+)
+from app.services.file_storage import (
+    DocumentNotFoundError,
+    FileStorageError,
+)
+
+
+router = APIRouter(tags=["documents"])
+
+
+def get_document_service() -> DocumentService:
+    """Provide a document service instance for the request."""
+
+    return DocumentService()
+
+
+@router.post(
+    "/documents",
+    response_model=DocumentUploadResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def upload_document(
+    file: UploadFile = File(...),
+    document_service: DocumentService = Depends(get_document_service),
+) -> DocumentUploadResponse:
+    """Upload, validate, extract and store a PDF document."""
+
+    try:
+        content = await file.read(settings.max_upload_size + 1)
+
+        if len(content) > settings.max_upload_size:
+            raise HTTPException(
+                status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+                detail="The uploaded file exceeds the maximum allowed size.",
+            )
+
+        try:
+            return document_service.ingest_document(
+                filename=file.filename or "",
+                content_type=file.content_type or "",
+                content=content,
+            )
+
+        except DocumentValidationError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=str(exc),
+            ) from exc
+
+        except FileStorageError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail="The uploaded document could not be stored.",
+            ) from exc
+
+    finally:
+        await file.close()
+
+
+@router.get("/documents/{document_id}")
+def retrieve_document(
+    document_id: str,
+    document_service: DocumentService = Depends(get_document_service),
+):
+    """Retrieve the original PDF document."""
+
+    try:
+        file_path = document_service.get_document_path(document_id)
+
+        return FileResponse(
+            path=file_path,
+            media_type="application/pdf",
+            filename=f"{document_id}.pdf",
+        )
+
+    except DocumentNotFoundError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="The requested document was not found.",
+        ) from exc
+
+    except FileStorageError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="The document could not be retrieved.",
+        ) from exc
+
+
+@router.delete(
+    "/documents/{document_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+def delete_document(
+    document_id: str,
+    document_service: DocumentService = Depends(get_document_service),
+):
+    """Delete a stored document."""
+
+    try:
+        document_service.delete_document(document_id)
+        return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+    except DocumentNotFoundError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="The requested document was not found.",
+        ) from exc
+
+    except FileStorageError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="The document could not be deleted.",
+        ) from exc

@@ -221,3 +221,32 @@ Verify the intended VeriDoc environment before installing dependencies.
 
 **Next action:**
 - Review staged changes and push the verified backend foundation.
+
+---
+
+## 6 December 2026: Claim Extraction API
+
+**Status:** Implemented and verified
+
+### Implementation
+- Added `POST /api/v1/claims/extract`.
+- Integrated the existing `ClaimExtractionService` through FastAPI dependency injection.
+- Reused existing request and response schemas.
+- Registered the claims router in the FastAPI application.
+- Documented that extracted sentences are candidates, not confirmed factual claims.
+
+### Tests
+- Added API tests for claim extraction, validation and dependency injection.
+- Full backend regression suite: 45 passed, 0 failed.
+- Execution time: 0.89 seconds.
+
+### Warning
+- Existing Starlette deprecation warning concerning `httpx` and TestClient remains.
+- No test failures.
+
+### Limitations
+- Claim extraction still treats every sentence as a candidate.
+- Factuality classification and evidence retrieval are not implemented.
+
+### Next action
+- Begin database persistence design and implementation.

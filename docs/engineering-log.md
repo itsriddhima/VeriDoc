@@ -1,4 +1,4 @@
-﻿# VeriDoc Engineering Log
+# VeriDoc Engineering Log
 
 ## Project Goal
 Build an independent verification system that checks factual claims in external AI-generated responses against user-provided source documents.
@@ -78,9 +78,12 @@ Verify the intended VeriDoc environment before installing dependencies.
 | File storage | Implemented and tested |
 | Document retrieval and deletion | Implemented and tested |
 | Sentence preprocessing | Implemented and tested |
+| Claim extraction API | Implemented and tested |
+| Database foundation | Implemented and tested |
+| SQLAlchemy ORM models and relationships | Implemented and tested |
+| Database persistence services | Pending |
+| Alembic migrations | Pending |
 | Claim identification | Pending |
-| Claim extraction API | Pending |
-| Database persistence | Pending |
 | Evidence retrieval | Pending |
 | Claim verification | Pending |
 | Verification report | Pending |
@@ -90,13 +93,13 @@ Verify the intended VeriDoc environment before installing dependencies.
 
 ## Next Tasks
 
-1. Verify Python environment.
-2. Improve sentence segmentation edge cases.
-3. Define claim response schema.
-4. Implement factual claim identification.
-5. Add claim extraction API.
-6. Add unit and integration tests.
-7. Implement evidence retrieval and verification.
+1. Configure Alembic and create the initial database migration.
+2. Implement document persistence services.
+3. Integrate document ingestion with database persistence.
+4. Implement extraction run and claim persistence.
+5. Add persistence and lifecycle integration tests.
+6. Implement evidence retrieval and verification.
+7. Build the end-to-end verification workflow.
 
 ---
 
@@ -273,9 +276,78 @@ Verify the intended VeriDoc environment before installing dependencies.
 - One existing Starlette deprecation warning remains.
 
 ### Limitations
-- ORM models and relationships are not implemented.
+- ORM models and relationships were not yet implemented at this stage.
 - Alembic migrations are not configured.
 - Document metadata and extraction runs are not persisted yet.
 
 ### Next action
 - Design and implement ORM models and relationships.
+
+---
+
+## 6 December 2026: SQLAlchemy ORM Models and Relationships
+
+**Status:** Implemented and tested
+**Implementation commit:** `feat: add SQLAlchemy ORM models`
+
+### Models implemented
+
+Added five SQLAlchemy ORM models:
+
+1. `Document`: Stores uploaded document metadata.
+2. `DocumentPage`: Stores page-level extracted text.
+3. `ExtractionRun`: Records an AI response processing run.
+4. `RunDocument`: Links extraction runs to their source documents.
+5. `Claim`: Stores sentence-level claim candidates and their original character offsets.
+
+### Relationships
+- Document ? DocumentPage: One-to-many.
+- Document ? RunDocument: One-to-many.
+- ExtractionRun ? RunDocument: One-to-many.
+- ExtractionRun ? Claim: One-to-many.
+- RunDocument acts as an association object connecting documents and extraction runs.
+
+### Database constraints and configuration
+- UUID primary keys with Python-side UUID generation.
+- Unique document page numbers within each document.
+- Unique claim indexes within each extraction run.
+- Composite primary key on RunDocument.
+- Check constraints for page numbers, counts, claim indexes and character offsets.
+- UTC-aware Python timestamp defaults.
+- SQLite foreign-key enforcement enabled through a SQLAlchemy connection event listener.
+
+### Deletion design
+- Documents use soft deletion rather than hard deletion.
+- Document metadata and historical extraction records are preserved.
+- Document page records can be removed independently.
+- RunDocument associations, extraction runs and claims remain available for historical reference.
+- File paths are cleared after physical file removal.
+- No document deletion service was implemented as part of this milestone.
+
+### Tests
+- Added `backend/tests/test_models.py`.
+- Tested model registration, UUID generation, relationships, association records and database constraints.
+- Verified SQLite foreign-key enforcement.
+- Verified historical record preservation during simulated document soft deletion.
+- Full backend regression suite: 62 passed, 0 failed.
+- Execution time: 2.61 seconds.
+
+### Warning
+- Existing Starlette deprecation warning concerning `httpx` and TestClient remains.
+- No test failures.
+
+### Limitations
+- Alembic migrations are not configured.
+- ORM models are not yet integrated into document or extraction persistence services.
+- Database-backed document and extraction workflows are not implemented.
+- Claim extraction still produces sentence-level candidates rather than confirmed factual claims.
+
+### Next action
+- Configure Alembic and create the initial database migration.
+- Implement database persistence services.
+- Integrate document ingestion and extraction workflows with the ORM.
+- Add persistence and lifecycle integration tests.
+
+### Commit
+- Implementation commit: `feat: add SQLAlchemy ORM models`
+- Documentation commit: Pending

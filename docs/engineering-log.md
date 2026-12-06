@@ -250,3 +250,32 @@ Verify the intended VeriDoc environment before installing dependencies.
 
 ### Next action
 - Begin database persistence design and implementation.
+
+---
+
+## 6 December 2026: Database Foundation
+
+**Status:** Implemented and tested
+
+### Implementation
+- Added configurable SQLite database URL through Pydantic Settings.
+- Added SQLAlchemy 2.x declarative Base.
+- Implemented database engine creation and SQLite connection configuration.
+- Added SQLAlchemy session factory.
+- Added request-scoped `get_db()` dependency with guaranteed session cleanup.
+- Added automatic parent-directory creation for file-backed SQLite databases.
+- Confirmed local database files are excluded from Git.
+
+### Tests
+- Added five focused database tests covering connectivity, session creation, normal cleanup, exception cleanup and environment configuration override.
+- Full backend regression suite: 50 passed, 0 failed.
+- Execution time: 1.15 seconds.
+- One existing Starlette deprecation warning remains.
+
+### Limitations
+- ORM models and relationships are not implemented.
+- Alembic migrations are not configured.
+- Document metadata and extraction runs are not persisted yet.
+
+### Next action
+- Design and implement ORM models and relationships.

@@ -3,7 +3,7 @@
 from collections.abc import Generator
 from pathlib import Path
 
-from sqlalchemy import Engine, create_engine
+from sqlalchemy import Engine, create_engine, event
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
@@ -43,7 +43,16 @@ def create_db_engine(database_url: str) -> Engine:
     if _is_sqlite_url(database_url):
         connect_args["check_same_thread"] = False
 
-    return create_engine(database_url, connect_args=connect_args)
+    db_engine = create_engine(database_url, connect_args=connect_args)
+
+    if _is_sqlite_url(database_url):
+        @event.listens_for(db_engine, "connect")
+        def _set_sqlite_pragma(dbapi_connection, _connection_record) -> None:
+            cursor = dbapi_connection.cursor()
+            cursor.execute("PRAGMA foreign_keys=ON")
+            cursor.close()
+
+    return db_engine
 
 
 def create_session_factory(db_engine: Engine) -> sessionmaker[Session]:

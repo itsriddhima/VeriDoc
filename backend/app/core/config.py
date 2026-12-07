@@ -8,6 +8,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 _BACKEND_DIR = Path(__file__).resolve().parents[2]
 _DEFAULT_DB_PATH = _BACKEND_DIR / "data" / "veridoc.db"
+_DEFAULT_QDRANT_PATH = _BACKEND_DIR / "data" / "qdrant"
 
 
 class Settings(BaseSettings):
@@ -28,6 +29,19 @@ class Settings(BaseSettings):
     allowed_content_types: list[str] = ["application/pdf"]
 
     database_url: str = f"sqlite:///{_DEFAULT_DB_PATH.as_posix()}"
+
+    ollama_base_url: str = "http://localhost:11434"
+    ollama_embedding_model: str = "nomic-embed-text"
+    ollama_timeout_seconds: float = 30.0
+    embedding_dimensions: int = 768
+    embedding_batch_size: int = 32
+
+    qdrant_path: Path = _DEFAULT_QDRANT_PATH
+    qdrant_collection_name: str = "veridoc_chunks"
+
+    chunk_size: int = 800
+    chunk_overlap: int = 120
+    retrieval_top_k: int = 5
 
 
 settings = Settings()

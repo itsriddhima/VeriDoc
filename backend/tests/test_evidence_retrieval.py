@@ -1,0 +1,180 @@
+"""Unit tests for the semantic evidence retrieval service."""
+
+from collections.abc import Sequence
+
+import pytest
+
+from app.services.embedding_provider import EmbeddingProviderError
+from app.services.evidence_retrieval import EvidenceRetrievalService
+from app.services.pdf_extractor import ExtractedPage
+from app.services.text_chunker import TextChunker
+from app.services.vector_store import QdrantVectorStore
+
+
+class FakeEmbeddingProvider:
+    """Deterministic local embedding stub for testing retrieval without Ollama."""
+
+    def __init__(self, dimensions: int = 768) -> None:
+        self.dimensions = dimensions
+        self.calls: list[str] = []
+
+    def embed(self, text: str) -> list[float]:
+        self.calls.append(text)
+        return self._encode(text)
+
+    def embed_batch(self, texts: Sequence[str]) -> list[list[float]]:
+        return [self.embed(text) for text in texts]
+
+    def _encode(self, text: str) -> list[float]:
+        lowered = text.lower()
+        vec = [0.0] * self.dimensions
+        if "boil" in lowered or "water" in lowered or "celsius" in lowered:
+            vec[0] = 1.0
+        if "moon" in lowered or "mars" in lowered:
+            vec[1] = 1.0
+        if "ocean" in lowered or "pacific" in lowered:
+            vec[2] = 1.0
+        if not any(vec):
+            vec[3] = 1.0
+        return vec
+
+
+def test_retrieve_returns_relevant_passages_with_metadata_and_scores():
+    """Indexing pages and querying with a claim returns ranked passages and metadata."""
+    embedder = FakeEmbeddingProvider()
+    store = QdrantVectorStore(path=":memory:", collection_name="retrieval_test", vector_size=768)
+    chunker = TextChunker(chunk_size=200, chunk_overlap=20)
+    service = EvidenceRetrievalService(
+        embedding_provider=embedder,
+        vector_store=store,
+        text_chunker=chunker,
+        default_top_k=2,
+    )
+
+    count = service.index_pages(
+        document_id="doc-science",
+        pages=[
+            ExtractedPage(page_number=1, text="Water boils at 100 degrees Celsius."),
+            ExtractedPage(page_number=2, text="The Pacific Ocean is vast."),
+            ExtractedPage(page_number=3, text="Mars has two moons."),
+        ],
+    )
+    assert count == 3
+
+    results = service.retrieve("Water boils at 100 Celsius.", top_k=2)
+
+    assert len(results) == 2
+    top = results[0]
+    assert top.document_id == "doc-science"
+    assert top.page_number == 1
+    assert top.chunk_index == 0
+    assert top.text == "Water boils at 100 degrees Celsius."
+    assert top.score == pytest.approx(1.0)
+
+
+def test_retrieve_handles_empty_query_and_empty_collection():
+    """Empty queries return [] without calling embedder; empty collections return []."""
+    embedder = FakeEmbeddingProvider()
+    store = QdrantVectorStore(path=":memory:", collection_name="empty_retrieval", vector_size=768)
+    service = EvidenceRetrievalService(embedding_provider=embedder, vector_store=store)
+
+    assert service.retrieve("") == []
+    assert service.retrieve("   \n\t ") == []
+    assert embedder.calls == []
+
+    assert service.retrieve("Any factual claim.") == []
+    assert len(embedder.calls) == 1
+
+
+def test_delete_document_removes_indexed_evidence():
+    """Deleting a document removes its passages from subsequent retrieval results."""
+    embedder = FakeEmbeddingProvider()
+    store = QdrantVectorStore(path=":memory:", collection_name="delete_retrieval", vector_size=768)
+    service = EvidenceRetrievalService(embedding_provider=embedder, vector_store=store)
+
+    service.index_pages(
+        document_id="doc-1",
+        pages=[ExtractedPage(page_number=1, text="Mars has two moons.")],
+    )
+    assert len(service.retrieve("Mars moons", top_k=5)) == 1
+
+    service.delete_document("doc-1")
+    assert service.retrieve("Mars moons", top_k=5) == []
+
+
+def test_reindex_with_fewer_chunks_removes_stale_passages():
+    """Re-indexing a document with fewer pages removes stale chunks from previous versions."""
+    embedder = FakeEmbeddingProvider()
+    store = QdrantVectorStore(path=":memory:", collection_name="reindex_retrieval", vector_size=768)
+    service = EvidenceRetrievalService(embedding_provider=embedder, vector_store=store)
+
+    service.index_pages(
+        document_id="doc-1",
+        pages=[
+            ExtractedPage(page_number=1, text="Water boils at 100 degrees Celsius."),
+            ExtractedPage(page_number=2, text="Mars has two moons."),
+        ],
+    )
+    assert len(service.retrieve("Mars moons", top_k=5, document_id="doc-1")) == 2
+
+    service.index_pages(
+        document_id="doc-1",
+        pages=[
+            ExtractedPage(page_number=1, text="The Pacific Ocean is vast."),
+        ],
+    )
+    remaining = service.retrieve("Pacific Ocean", top_k=5, document_id="doc-1")
+    assert len(remaining) == 1
+    assert remaining[0].text == "The Pacific Ocean is vast."
+
+
+def test_reindex_preserves_existing_data_when_embedding_fails():
+    """If embedding fails during re-indexing, previously indexed chunks remain intact."""
+    class FailingOnSecondDocEmbedder(FakeEmbeddingProvider):
+        def __init__(self) -> None:
+            super().__init__()
+            self.fail_batch = False
+
+        def embed_batch(self, texts: Sequence[str]) -> list[list[float]]:
+            if self.fail_batch:
+                raise EmbeddingProviderError("Ollama unavailable")
+            return super().embed_batch(texts)
+
+    embedder = FailingOnSecondDocEmbedder()
+    store = QdrantVectorStore(path=":memory:", collection_name="safe_reindex", vector_size=768)
+    service = EvidenceRetrievalService(embedding_provider=embedder, vector_store=store)
+
+    service.index_pages(
+        document_id="doc-1",
+        pages=[ExtractedPage(page_number=1, text="Water boils at 100 degrees Celsius.")],
+    )
+
+    embedder.fail_batch = True
+    with pytest.raises(EmbeddingProviderError, match="Ollama unavailable"):
+        service.index_pages(
+            document_id="doc-1",
+            pages=[ExtractedPage(page_number=1, text="New content.")],
+        )
+
+    results = service.retrieve("Water boils", top_k=5, document_id="doc-1")
+    assert len(results) == 1
+    assert results[0].text == "Water boils at 100 degrees Celsius."
+
+
+def test_close_closes_vector_store():
+    """EvidenceRetrievalService.close() closes the underlying vector store."""
+    embedder = FakeEmbeddingProvider()
+    store = QdrantVectorStore(path=":memory:", collection_name="close_test", vector_size=768)
+    closed = False
+    original_close = store.close
+
+    def tracked_close() -> None:
+        nonlocal closed
+        closed = True
+        original_close()
+
+    store.close = tracked_close
+    service = EvidenceRetrievalService(embedding_provider=embedder, vector_store=store)
+
+    service.close()
+    assert closed is True

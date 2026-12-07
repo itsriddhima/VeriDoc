@@ -351,3 +351,60 @@ Added five SQLAlchemy ORM models:
 ### Commit
 - Implementation commit: `feat: add SQLAlchemy ORM models`
 - Documentation commit: Pending
+
+---
+
+## 6 December 2026: Alembic Migration Setup
+
+**Status:** Implemented and tested
+
+### Implementation
+- Configured Alembic at the repository root.
+- Connected Alembic to the existing SQLAlchemy declarative metadata.
+- Added environment-based database configuration.
+- Created the initial migration for the five existing ORM models.
+- Verified migration upgrade, downgrade and re-upgrade using a temporary SQLite database.
+
+### Limitations
+- Application workflows are not yet integrated with database persistence.
+- Document and claim lifecycle services remain pending.
+
+### Next action
+- Implement semantic evidence retrieval infrastructure and integrate database persistence.
+
+---
+
+## 7 December 2026: Semantic Evidence Retrieval
+
+**Status:** Implemented, tested, committed and pushed.
+
+### Implementation
+- Integrated Ollama's `nomic-embed-text` embedding model.
+- Implemented 768-dimensional embedding generation.
+- Built page-aware text chunking with configurable chunk size and overlap.
+- Integrated Qdrant for persistent vector storage and similarity search.
+- Implemented document-level filtering, batch embedding, metadata validation and safe re-indexing.
+- Added evidence retrieval orchestration connecting embeddings, chunking and vector storage.
+
+### Validation
+- Full backend regression suite: 94 passed, 0 failed.
+- Indexed a real six-page PDF into 23 chunks.
+- Executed four semantic retrieval smoke-test queries.
+- Verified persistent Qdrant index recovery.
+- Retrieval testing was qualitative, not a formal precision, recall or accuracy benchmark.
+
+### Limitations
+- Document and extraction workflows are not yet fully integrated with SQLAlchemy persistence.
+- Claim-level evidence verification is not implemented.
+- NLI-based classification and verdict generation are pending.
+- Frontend and Chrome extension are pending.
+
+### Git
+- Semantic retrieval implementation committed and pushed to `origin/main`.
+- Local smoke-test PDFs and Qdrant index excluded from Git.
+
+### Next action
+- Design and implement database-backed document ingestion and extraction workflows.
+- Connect document processing with automatic Qdrant indexing.
+- Integrate claim extraction with persisted extraction runs.
+- Implement claim-level evidence verification.

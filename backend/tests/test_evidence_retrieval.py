@@ -178,3 +178,41 @@ def test_close_closes_vector_store():
 
     service.close()
     assert closed is True
+
+
+def test_index_text_and_retrieve_with_source_filters():
+    """Generic index_text, retrieve filters, and delete_source isolate sources cleanly."""
+    embedder = FakeEmbeddingProvider()
+    store = QdrantVectorStore(path=":memory:", collection_name="generic_retrieval", vector_size=768)
+    service = EvidenceRetrievalService(embedding_provider=embedder, vector_store=store)
+
+    pdf_count = service.index_pages(
+        document_id="src-1",
+        pages=[ExtractedPage(page_number=1, text="Water boils at 100 degrees Celsius.")],
+    )
+    web_count = service.index_text(
+        source_type="web",
+        source_id="src-1",
+        text="Water boils at 100 degrees Celsius according to chemistry docs.",
+        locator_type="url",
+        locator={"url": "https://example.com/water"},
+    )
+    assert pdf_count == 1
+    assert web_count == 1
+
+    web_results = service.retrieve(
+        "Water boils",
+        top_k=5,
+        source_type="web",
+        source_id="src-1",
+    )
+    assert len(web_results) == 1
+    assert web_results[0].source_type == "web"
+    assert web_results[0].source_id == "src-1"
+    assert web_results[0].locator_type == "url"
+    assert web_results[0].locator == {"url": "https://example.com/water"}
+
+    service.delete_source("web", "src-1")
+    assert service.retrieve("Water boils", top_k=5, source_type="web") == []
+    pdf_results = service.retrieve("Water boils", top_k=5, source_type="pdf", source_id="src-1")
+    assert len(pdf_results) == 1

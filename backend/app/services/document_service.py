@@ -188,7 +188,10 @@ class DocumentService:
 
         if cleanup_vectors:
             try:
-                self.retrieval_service.delete_document(document_id)
+                self.retrieval_service.delete_source(
+                    source_type="pdf",
+                    source_id=document_id,
+                )
             except Exception:
                 logger.exception(
                     "Vector cleanup failed during compensation for document %s.",
@@ -306,7 +309,10 @@ class DocumentService:
 
         # Phase 2: Delete vectors.
         try:
-            self.retrieval_service.delete_document(doc_id_str)
+            self.retrieval_service.delete_source(
+                source_type="pdf",
+                source_id=doc_id_str,
+            )
         except VectorStoreError as exc:
             logger.exception("Vector deletion failed for document %s.", doc_id_str)
             raise DocumentIndexingError(

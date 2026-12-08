@@ -3,7 +3,7 @@
 import pytest
 
 from app.services.pdf_extractor import ExtractedPage
-from app.services.text_chunker import TextChunker
+from app.services.text_chunker import TextChunk, TextChunker
 
 
 def test_chunks_preserve_document_page_and_index_metadata():
@@ -18,9 +18,13 @@ def test_chunks_preserve_document_page_and_index_metadata():
 
     assert len(chunks) >= 3
     assert [chunk.chunk_index for chunk in chunks] == list(range(len(chunks)))
+    assert all(chunk.source_type == "pdf" for chunk in chunks)
+    assert all(chunk.source_id == "doc-123" for chunk in chunks)
     assert all(chunk.document_id == "doc-123" for chunk in chunks)
+    assert all(chunk.locator_type == "page" for chunk in chunks)
     assert any(chunk.page_number == 1 for chunk in chunks)
     assert chunks[-1].page_number == 2
+    assert chunks[-1].locator == {"page_number": 2}
     assert chunks[-1].text == "Page two content."
 
 
@@ -89,3 +93,59 @@ def test_rejects_invalid_chunker_configuration_and_inputs():
     chunker = TextChunker(chunk_size=100, chunk_overlap=10)
     with pytest.raises(ValueError):
         chunker.chunk_pages(document_id="  ", pages=[])
+
+
+def test_chunk_text_supports_web_image_and_locatorless_sources():
+    """Generic chunk_text supports web, image, and plain text without PDF page numbers."""
+    chunker = TextChunker(chunk_size=40, chunk_overlap=10)
+
+    web_chunks = chunker.chunk_text(
+        source_type="web",
+        source_id="web-1",
+        text="Web article sentence one. Web article sentence two.",
+        locator_type="url",
+        locator={"url": "https://example.com/research"},
+    )
+    assert len(web_chunks) >= 2
+    assert all(c.source_type == "web" for c in web_chunks)
+    assert all(c.source_id == "web-1" for c in web_chunks)
+    assert all(c.document_id is None for c in web_chunks)
+    assert all(c.page_number is None for c in web_chunks)
+    assert all(c.locator_type == "url" for c in web_chunks)
+    assert all(c.locator == {"url": "https://example.com/research"} for c in web_chunks)
+    assert [c.chunk_index for c in web_chunks] == list(range(len(web_chunks)))
+
+    image_chunks = chunker.chunk_text(
+        source_type="image",
+        source_id="img-1",
+        text="Caption text",
+        locator_type="bounding_box",
+        locator={"bounding_box": [10, 20, 100, 200]},
+        start_index=3,
+    )
+    assert len(image_chunks) == 1
+    assert image_chunks[0].chunk_index == 3
+    assert image_chunks[0].locator_type == "bounding_box"
+    assert image_chunks[0].locator == {"bounding_box": [10, 20, 100, 200]}
+
+    plain_chunks = chunker.chunk_text(
+        source_type="text",
+        source_id="txt-1",
+        text="Plain note content.",
+    )
+    assert len(plain_chunks) == 1
+    assert plain_chunks[0].locator_type is None
+    assert plain_chunks[0].locator is None
+    assert chunker.chunk_text(source_type="text", source_id="txt-1", text="   ") == []
+
+
+def test_text_chunk_validation_rejects_invalid_fields():
+    """TextChunk validates source identity, chunk_index, and locator types."""
+    with pytest.raises(ValueError, match="source_type"):
+        TextChunk(source_type=" ", source_id="s1", chunk_index=0, text="hi")
+    with pytest.raises(ValueError, match="source_id"):
+        TextChunk(source_type="web", source_id="", chunk_index=0, text="hi")
+    with pytest.raises(ValueError, match="chunk_index"):
+        TextChunk(source_type="web", source_id="s1", chunk_index=-1, text="hi")
+    with pytest.raises(ValueError, match="locator"):
+        TextChunk(source_type="web", source_id="s1", chunk_index=0, text="hi", locator="bad")  # type: ignore[arg-type]

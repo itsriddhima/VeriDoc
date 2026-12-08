@@ -1,7 +1,8 @@
-"""Page-aware text chunking service for extracted PDF documents."""
+"""Source-agnostic text chunking service with page-aware PDF support."""
 
 from collections.abc import Sequence
 from dataclasses import dataclass
+from typing import Any
 
 from app.core.config import settings
 from app.services.pdf_extractor import ExtractedPage
@@ -9,16 +10,53 @@ from app.services.pdf_extractor import ExtractedPage
 
 @dataclass(frozen=True)
 class TextChunk:
-    """A single text passage chunk with source document and page metadata."""
+    """A single text passage chunk with source identity and optional location metadata."""
 
-    document_id: str
-    page_number: int
+    source_type: str
+    source_id: str
     chunk_index: int
     text: str
+    locator_type: str | None = None
+    locator: dict[str, Any] | None = None
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.source_type, str) or not self.source_type.strip():
+            raise ValueError("source_type cannot be empty.")
+        if not isinstance(self.source_id, str) or not self.source_id.strip():
+            raise ValueError("source_id cannot be empty.")
+        if (
+            isinstance(self.chunk_index, bool)
+            or not isinstance(self.chunk_index, int)
+            or self.chunk_index < 0
+        ):
+            raise ValueError("chunk_index must be a non-negative integer.")
+        if not isinstance(self.text, str):
+            raise ValueError("text must be a string.")
+        if self.locator_type is not None and (
+            not isinstance(self.locator_type, str) or not self.locator_type.strip()
+        ):
+            raise ValueError("locator_type must be a non-empty string or None.")
+        if self.locator is not None and not isinstance(self.locator, dict):
+            raise ValueError("locator must be a dict or None.")
+
+    @property
+    def document_id(self) -> str | None:
+        """Return the document ID when this chunk originates from a PDF source."""
+        return self.source_id if self.source_type == "pdf" else None
+
+    @property
+    def page_number(self) -> int | None:
+        """Return the 1-based page number when present in locator metadata."""
+        if not isinstance(self.locator, dict):
+            return None
+        page = self.locator.get("page_number")
+        if isinstance(page, bool) or not isinstance(page, int):
+            return None
+        return page
 
 
 class TextChunker:
-    """Split page-level extracted PDF text into overlapping chunks."""
+    """Split extracted source text into overlapping chunks."""
 
     def __init__(
         self,
@@ -44,7 +82,7 @@ class TextChunker:
         document_id: str,
         pages: Sequence[ExtractedPage],
     ) -> list[TextChunk]:
-        """Chunk extracted pages independently without crossing page boundaries."""
+        """Chunk extracted PDF pages independently without crossing page boundaries."""
         if not document_id or not document_id.strip():
             raise ValueError("document_id cannot be empty.")
 
@@ -55,20 +93,54 @@ class TextChunker:
             if not page.text or not page.text.strip():
                 continue
 
-            for passage in self._split_page_text(page.text):
-                chunks.append(
-                    TextChunk(
-                        document_id=document_id,
-                        page_number=page.page_number,
-                        chunk_index=len(chunks),
-                        text=passage,
-                    )
+            chunks.extend(
+                self.chunk_text(
+                    source_type="pdf",
+                    source_id=document_id,
+                    text=page.text,
+                    locator_type="page",
+                    locator={"page_number": page.page_number},
+                    start_index=len(chunks),
                 )
+            )
 
         return chunks
 
-    def _split_page_text(self, text: str) -> list[str]:
-        """Split a single page's text into overlapping passages."""
+    def chunk_text(
+        self,
+        source_type: str,
+        source_id: str,
+        text: str,
+        locator_type: str | None = None,
+        locator: dict[str, Any] | None = None,
+        start_index: int = 0,
+    ) -> list[TextChunk]:
+        """Chunk a single text block with generic source identity and optional locator."""
+        if not isinstance(source_type, str) or not source_type.strip():
+            raise ValueError("source_type cannot be empty.")
+        if not isinstance(source_id, str) or not source_id.strip():
+            raise ValueError("source_id cannot be empty.")
+        if isinstance(start_index, bool) or not isinstance(start_index, int) or start_index < 0:
+            raise ValueError("start_index must be a non-negative integer.")
+        if not text or not text.strip():
+            return []
+
+        chunks: list[TextChunk] = []
+        for offset, passage in enumerate(self._split_text(text)):
+            chunks.append(
+                TextChunk(
+                    source_type=source_type,
+                    source_id=source_id,
+                    chunk_index=start_index + offset,
+                    text=passage,
+                    locator_type=locator_type,
+                    locator=dict(locator) if locator is not None else None,
+                )
+            )
+        return chunks
+
+    def _split_text(self, text: str) -> list[str]:
+        """Split a single text block into overlapping passages."""
         length = len(text)
         passages: list[str] = []
         start = 0

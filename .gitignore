@@ -28,3 +28,6 @@ Thumbs.db
 # Uploaded documents and local databases
 uploads/
 *.db
+
+# Local runtime and smoke-test data
+backend/data/

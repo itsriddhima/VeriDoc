@@ -43,5 +43,10 @@ class Settings(BaseSettings):
     chunk_overlap: int = 120
     retrieval_top_k: int = 5
 
+    web_fetch_connect_timeout_seconds: float = 10.0
+    web_fetch_read_timeout_seconds: float = 15.0
+    web_fetch_max_response_bytes: int = 5 * 1024 * 1024
+    web_fetch_max_redirects: int = 5
+
 
 settings = Settings()

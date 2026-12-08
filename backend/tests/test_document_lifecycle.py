@@ -5,9 +5,52 @@ from io import BytesIO
 
 from fastapi.testclient import TestClient
 from pypdf import PdfWriter
+import pytest
 
+from app.api.routes.documents import get_evidence_retrieval_service
 from app.core.config import settings
+from app.core.database import Base, create_db_engine, create_session_factory, get_db
 from app.main import app
+from app.services.evidence_retrieval import EvidenceRetrievalService
+from app.services.vector_store import QdrantVectorStore
+
+
+class _StubEmbeddingProvider:
+    def embed(self, text: str) -> list[float]:
+        return [1.0] + [0.0] * 767
+
+    def embed_batch(self, texts) -> list[list[float]]:
+        return [self.embed(t) for t in texts]
+
+
+@pytest.fixture(autouse=True)
+def isolated_backend(tmp_path):
+    """Isolate database and Qdrant vector store for each test."""
+
+    engine = create_db_engine(f"sqlite:///{(tmp_path / 'lifecycle.db').as_posix()}")
+    Base.metadata.create_all(bind=engine)
+    session_factory = create_session_factory(engine)
+    retrieval = EvidenceRetrievalService(
+        embedding_provider=_StubEmbeddingProvider(),
+        vector_store=QdrantVectorStore(path=":memory:", collection_name="lifecycle_docs", vector_size=768),
+    )
+
+    def override_get_db():
+        db = session_factory()
+        try:
+            yield db
+        finally:
+            db.close()
+
+    app.dependency_overrides[get_db] = override_get_db
+    app.dependency_overrides[get_evidence_retrieval_service] = lambda: retrieval
+    try:
+        yield
+    finally:
+        app.dependency_overrides.pop(get_db, None)
+        app.dependency_overrides.pop(get_evidence_retrieval_service, None)
+        retrieval.close()
+        engine.dispose()
 
 
 client = TestClient(app)

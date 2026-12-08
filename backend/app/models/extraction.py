@@ -20,6 +20,7 @@ from app.core.database import Base
 
 if TYPE_CHECKING:
     from app.models.document import Document
+    from app.models.web_source import WebSource
 
 
 def _utc_now() -> datetime:
@@ -56,24 +57,54 @@ class ExtractionRun(Base):
 
 
 class RunDocument(Base):
-    """Association object linking an extraction run to a source document."""
+    """Association object linking an extraction run to a PDF document or web source."""
 
     __tablename__ = "run_documents"
+    __table_args__ = (
+        UniqueConstraint(
+            "run_id",
+            "document_id",
+            name="uq_run_documents_run_id_document_id",
+        ),
+        UniqueConstraint(
+            "run_id",
+            "web_source_id",
+            name="uq_run_documents_run_id_web_source_id",
+        ),
+        CheckConstraint(
+            "(document_id IS NOT NULL AND web_source_id IS NULL) OR "
+            "(document_id IS NULL AND web_source_id IS NOT NULL)",
+            name="ck_run_documents_exactly_one_source",
+        ),
+    )
 
+    id: Mapped[uuid.UUID] = mapped_column(
+        Uuid,
+        primary_key=True,
+        default=uuid.uuid4,
+    )
     run_id: Mapped[uuid.UUID] = mapped_column(
         Uuid,
         ForeignKey("extraction_runs.id", ondelete="RESTRICT"),
-        primary_key=True,
+        nullable=False,
+        index=True,
     )
-    document_id: Mapped[uuid.UUID] = mapped_column(
+    document_id: Mapped[uuid.UUID | None] = mapped_column(
         Uuid,
         ForeignKey("documents.id", ondelete="RESTRICT"),
-        primary_key=True,
+        nullable=True,
+        index=True,
+    )
+    web_source_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid,
+        ForeignKey("web_sources.id", ondelete="RESTRICT"),
+        nullable=True,
         index=True,
     )
 
     run: Mapped["ExtractionRun"] = relationship(back_populates="run_documents")
-    document: Mapped["Document"] = relationship(back_populates="run_documents")
+    document: Mapped["Document | None"] = relationship(back_populates="run_documents")
+    web_source: Mapped["WebSource | None"] = relationship(back_populates="run_documents")
 
 
 class Claim(Base):

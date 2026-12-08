@@ -408,3 +408,42 @@ Added five SQLAlchemy ORM models:
 - Connect document processing with automatic Qdrant indexing.
 - Integrate claim extraction with persisted extraction runs.
 - Implement claim-level evidence verification.
+
+
+---
+
+## 7 December 2026: M1 Persistent Evidence Management
+
+**Status:** Implemented and tested
+
+### Objective
+Implement the persistent evidence-management foundation for VeriDoc: database-backed PDF ingestion, persistent page-level content, integrated Qdrant indexing, safe soft deletion, web-source ORM models for M2, and unified run-source associations.
+
+### Models Introduced or Changed
+- Added `WebSource` (`web_sources`) in `backend/app/models/web_source.py`: UUID primary key, `original_url`, `canonical_url`, `title`, `status`, `extraction_metadata` (JSON), `created_at`, non-empty URL check constraint.
+- Added `WebPage` (`web_pages`) in `backend/app/models/web_source.py`: UUID primary key, `web_source_id` FK (`CASCADE`), `url`, `canonical_url`, `title`, `extracted_text`, `fetched_at`, `http_status`, `content_hash`, `extraction_metadata` (JSON), unique `(web_source_id, url)` constraint, URL non-empty check, and HTTP status bounds check (`100..599`).
+- Updated `RunDocument` (`run_documents`) in `backend/app/models/extraction.py`: replaced composite PK with surrogate UUID `id`, made `document_id` nullable, added nullable `web_source_id` FK (`RESTRICT`), added `ck_run_documents_exactly_one_source` check constraint, and added unique constraints for `(run_id, document_id)` and `(run_id, web_source_id)`.
+
+### PDF Persistence & Qdrant Integration
+- Updated `DocumentService` (`backend/app/services/document_service.py`) to accept `db: Session` and `retrieval_service: EvidenceRetrievalService`.
+- `ingest_document` validates, extracts pages, saves the PDF file, flushes `Document` and `DocumentPage` rows, indexes pages into Qdrant (`EvidenceRetrievalService.index_pages`), commits SQL, and returns `DocumentUploadResponse`.
+- Added `reindex_document` to re-index persisted `DocumentPage` records from SQL (source of truth) into Qdrant using deterministic `uuid5` point IDs and stale-chunk cleanup.
+- Updated `backend/app/api/routes/documents.py` to inject `get_db` and request-scoped `get_evidence_retrieval_service()` (closing Qdrant resources in `finally`).
+
+### Failure Handling & Lifecycle
+- Implemented explicit compensation in `_compensate_failed_ingestion`: DB flush/commit failures or Qdrant indexing failures roll back SQL, delete newly stored files, and remove newly indexed vectors (when applicable), logging any compensation failures at `ERROR` level.
+- Re-indexing failures record `status = "index_failed"` on `Document` in SQL and raise `DocumentIndexingError`.
+- Soft deletion (`delete_document`) removes Qdrant vectors, deletes the stored file (treating an already-missing file idempotently with a warning), sets `Document.status = "deleted"`, clears `file_path`, and clears `DocumentPage` rows while preserving `Document`, `RunDocument`, `ExtractionRun`, and `Claim` records.
+
+### Migration Changes
+- Added Alembic revision `dd11518b09d4` (`alembic/versions/dd11518b09d4_add_web_sources_and_extend_run_documents.py`): creates `web_sources` and `web_pages`, rebuilds `run_documents` with surrogate `id` and `web_source_id` while preserving existing `(run_id, document_id)` rows, and supports downgrade back to `26750b349ac2`.
+
+### Tests & Results
+- `backend/tests/test_m1_web_models_and_migrations.py`: 4 passed (web models, constraints, `RunDocument` source associations, Alembic upgrade/downgrade/re-upgrade with data preservation).
+- `backend/tests/test_m1_persistence_and_lifecycle.py`: 10 passed (DB-backed ingestion, Qdrant indexing/retrieval, deterministic re-indexing, extraction/storage/DB/Qdrant failure compensation, `index_failed` status, observable cleanup errors, soft deletion with historical integrity).
+- Full backend suite (`backend/tests`): 108 passed, 0 failed, 1 existing Starlette `httpx` deprecation warning in 12.07s.
+
+### Known Limitations
+- URL fetching, website crawling, NLI verification, and claim-run persistence endpoints are out of scope for M1.
+- No re-indexing HTTP endpoint is exposed yet (implemented at the `DocumentService` layer).
+- On Windows, FastAPI `TestClient` tests require running outside the terminal sandbox due to `socketpair` restrictions.

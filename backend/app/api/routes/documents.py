@@ -1,5 +1,6 @@
-
 """API endpoints for document ingestion and management."""
+
+from collections.abc import Generator
 
 from fastapi import (
     APIRouter,
@@ -11,13 +12,18 @@ from fastapi import (
     status,
 )
 from fastapi.responses import FileResponse
+from sqlalchemy.orm import Session
 
 from app.core.config import settings
+from app.core.database import get_db
 from app.schemas.document import DocumentUploadResponse
 from app.services.document_service import (
+    DocumentIndexingError,
+    DocumentPersistenceError,
     DocumentService,
     DocumentValidationError,
 )
+from app.services.evidence_retrieval import EvidenceRetrievalService
 from app.services.file_storage import (
     DocumentNotFoundError,
     FileStorageError,
@@ -27,10 +33,23 @@ from app.services.file_storage import (
 router = APIRouter(tags=["documents"])
 
 
-def get_document_service() -> DocumentService:
+def get_evidence_retrieval_service() -> Generator[EvidenceRetrievalService, None, None]:
+    """Provide a request-scoped evidence retrieval service and close it on exit."""
+
+    service = EvidenceRetrievalService()
+    try:
+        yield service
+    finally:
+        service.close()
+
+
+def get_document_service(
+    db: Session = Depends(get_db),
+    retrieval_service: EvidenceRetrievalService = Depends(get_evidence_retrieval_service),
+) -> DocumentService:
     """Provide a document service instance for the request."""
 
-    return DocumentService()
+    return DocumentService(db=db, retrieval_service=retrieval_service)
 
 
 @router.post(
@@ -42,7 +61,7 @@ async def upload_document(
     file: UploadFile = File(...),
     document_service: DocumentService = Depends(get_document_service),
 ) -> DocumentUploadResponse:
-    """Upload, validate, extract and store a PDF document."""
+    """Upload, validate, extract, persist, index, and store a PDF document."""
 
     try:
         content = await file.read(settings.max_upload_size + 1)
@@ -70,6 +89,18 @@ async def upload_document(
             raise HTTPException(
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                 detail="The uploaded document could not be stored.",
+            ) from exc
+
+        except DocumentIndexingError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail="The uploaded document could not be indexed.",
+            ) from exc
+
+        except DocumentPersistenceError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail="The uploaded document could not be persisted.",
             ) from exc
 
     finally:
@@ -125,7 +156,7 @@ def delete_document(
             detail="The requested document was not found.",
         ) from exc
 
-    except FileStorageError as exc:
+    except (FileStorageError, DocumentIndexingError, DocumentPersistenceError) as exc:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="The document could not be deleted.",

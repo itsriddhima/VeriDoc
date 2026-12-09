@@ -1,7 +1,5 @@
 """API endpoints for document ingestion and management."""
 
-from collections.abc import Generator
-
 from fastapi import (
     APIRouter,
     Depends,
@@ -14,6 +12,7 @@ from fastapi import (
 from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 
+from app.api.dependencies import get_evidence_retrieval_service
 from app.core.config import settings
 from app.core.database import get_db
 from app.schemas.document import DocumentUploadResponse
@@ -31,16 +30,6 @@ from app.services.file_storage import (
 
 
 router = APIRouter(tags=["documents"])
-
-
-def get_evidence_retrieval_service() -> Generator[EvidenceRetrievalService, None, None]:
-    """Provide a request-scoped evidence retrieval service and close it on exit."""
-
-    service = EvidenceRetrievalService()
-    try:
-        yield service
-    finally:
-        service.close()
 
 
 def get_document_service(

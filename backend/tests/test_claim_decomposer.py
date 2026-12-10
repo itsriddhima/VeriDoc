@@ -23,6 +23,30 @@ from app.services.claim_decomposer import decompose_sentence
             ],
         ),
         (
+            "The company launched the product, and the agency funded "
+            "the project.",
+            [
+                "The company launched the product.",
+                "the agency funded the project.",
+            ],
+        ),
+        (
+            "The company acquired the startup, and the board approved "
+            "the merger.",
+            [
+                "The company acquired the startup.",
+                "the board approved the merger.",
+            ],
+        ),
+        (
+            "The company did not acquire the startup, and the board approved "
+            "the merger.",
+            [
+                "The company did not acquire the startup.",
+                "the board approved the merger.",
+            ],
+        ),
+        (
             "The council did not approve the budget, and the board did not fund "
             "the project.",
             [

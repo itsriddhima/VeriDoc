@@ -4,26 +4,28 @@ from app.schemas.claim import (
     ClaimExtractionResponse,
     ExtractedClaim,
 )
+from app.services.claim_decomposer import decompose_sentence
 from app.services.text_preprocessor import split_sentences
 
 
 class ClaimExtractionService:
-    """Extract sentence candidates while preserving original positions."""
+    """Extract atomic claim candidates while preserving source positions."""
 
     def extract(self, response_text: str) -> ClaimExtractionResponse:
-        """Convert response sentences into indexed claim candidates."""
+        """Convert response sentences into ordered atomic claim candidates."""
 
         sentences = split_sentences(response_text)
-
-        claims = [
-            ExtractedClaim(
-                text=sentence.text,
-                claim_index=index,
-                start_char=sentence.start_char,
-                end_char=sentence.end_char,
-            )
-            for index, sentence in enumerate(sentences)
-        ]
+        claims: list[ExtractedClaim] = []
+        for sentence in sentences:
+            for claim_text in decompose_sentence(sentence.text):
+                claims.append(
+                    ExtractedClaim(
+                        text=claim_text,
+                        claim_index=len(claims),
+                        start_char=sentence.start_char,
+                        end_char=sentence.end_char,
+                    )
+                )
 
         return ClaimExtractionResponse(
             claims=claims,

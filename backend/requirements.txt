@@ -7,6 +7,7 @@ fastapi==0.165.0
 flatbuffers==25.12.19
 h11==0.16.0
 httptools==0.9.0
+huggingface-hub==1.33.0
 idna==3.20
 Mako==1.4.3
 MarkupSafe==3.0.4
@@ -27,6 +28,7 @@ PyYAML==6.0.4
 SQLAlchemy==2.1.9
 starlette==1.10.0
 tabulate==0.10.0
+tokenizers==0.23.3
 typing-inspection==0.4.5
 typing_extensions==4.16.0
 uvicorn==0.55.0

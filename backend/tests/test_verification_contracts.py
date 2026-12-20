@@ -258,6 +258,21 @@ def test_evidence_id_is_independent_of_locator_key_order():
     assert derive_evidence_id(left) == derive_evidence_id(right)
 
 
+@pytest.mark.parametrize(
+    "bad_locator",
+    [123, [1, 2], ["page_number"], "page 1", "page_number"],
+)
+def test_from_retrieved_passage_rejects_non_dict_locator_as_value_error(bad_locator):
+    with pytest.raises(ValueError, match="Locator must be a dict or None"):
+        EvidenceItem.from_retrieved_passage(_passage(locator=bad_locator))
+
+
+def test_from_retrieved_passage_accepts_valid_dict_locator():
+    locator = {"page_number": 2, "section": "intro"}
+    item = EvidenceItem.from_retrieved_passage(_passage(locator=locator))
+    assert item.locator == locator
+
+
 @pytest.mark.parametrize("bad_page", [0, -1, True, False, 1.0, "1", None])
 def test_rejects_invalid_page_numbers(bad_page):
     with pytest.raises(ValueError):

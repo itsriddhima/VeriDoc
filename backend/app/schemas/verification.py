@@ -103,8 +103,14 @@ def _validate_strict_finite_number(value: Any, field_name: str) -> float:
 
 
 def _validate_page_number(locator: dict[str, Any] | None) -> None:
-    """Require ``page_number``, when present, to be an integer >= 1 (not a bool)."""
-    if locator is None or "page_number" not in locator:
+    """Require ``locator`` to be a dict or ``None`` and ``page_number`` >= 1 (not a bool)."""
+    if locator is None:
+        return
+    if not isinstance(locator, dict):
+        raise ValueError(
+            f"Locator must be a dict or None, not {type(locator).__name__}."
+        )
+    if "page_number" not in locator:
         return
     page = locator["page_number"]
     if isinstance(page, bool) or not isinstance(page, int) or page < 1:

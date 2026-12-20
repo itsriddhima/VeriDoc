@@ -1,0 +1,51 @@
+{
+  "candidates": [
+    {
+      "key": "minilm",
+      "display_name": "MiniLM-L6-v2 NLI (ONNX FP32)",
+      "role": "provisional_baseline",
+      "model_id": "cross-encoder/nli-MiniLM2-L6-H768",
+      "model_revision": "b95119ce93d3e065de6214e38cd4a97b0f2f2c6d",
+      "onnx_filename": "onnx/model.onnx",
+      "expected_sha256": "807d33fffefd95ad60e2a91f54eed50a92aa53c077945a6842bb587a49a3fdf3",
+      "expected_file_sha256": {
+        "config.json": "8b0e41caff7567c0f53e6983f35591c3dec59507c9173ab125c5823394fb57f3",
+        "tokenizer.json": "82139106e603ee4e1d5bc99d056ccbed5a92bc24848b1b5a7137c26e00d0dbf6",
+        "tokenizer_config.json": "e06f5c3c435fc0255b08b5574cd574eec685390f60c85b27f83d785eb8ecaaa1"
+      },
+      "expected_labels": {
+        "0": "contradiction",
+        "1": "entailment",
+        "2": "neutral"
+      },
+      "license": "Apache-2.0",
+      "published_training_data": ["SNLI", "MultiNLI"]
+    },
+    {
+      "key": "deberta",
+      "display_name": "DeBERTa-v3-small NLI (ONNX FP32)",
+      "role": "challenger_alternative",
+      "model_id": "cross-encoder/nli-deberta-v3-small",
+      "model_revision": "fa2804872c3b4bd748f38c0185cc85775361e735",
+      "onnx_filename": "onnx/model.onnx",
+      "expected_sha256": "59fd8dd78926e15907ab419303179e4196bdedd710e888773e2f0143fe430897",
+      "expected_file_sha256": {
+        "config.json": "885d0dceae8fa5c136da9209121ec9eb11160488e840de3bc1f29353674e5712",
+        "tokenizer.json": "5124ef2ead1a10a717703bc436de7f353da76d6340e4587719b42b1693707964",
+        "tokenizer_config.json": "f3eecd07c370ef0bf7dd3780d3cd68cf9c8b00c267e21a208ddcd8f82bfec1a6"
+      },
+      "expected_labels": {
+        "0": "contradiction",
+        "1": "entailment",
+        "2": "neutral"
+      },
+      "license": "Apache-2.0",
+      "published_training_data": ["SNLI", "MultiNLI"]
+    }
+  ],
+  "runtime_defaults": {
+    "max_length": 512,
+    "batch_size": 8,
+    "num_threads": 4
+  }
+}

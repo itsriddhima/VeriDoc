@@ -1,0 +1,78 @@
+name: Backend Tests
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backend-tests:
+    name: Python 3.11 Backend & Real Symlink Tests (Ubuntu)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+          cache-dependency-path: |
+            backend/requirements.txt
+            backend/requirements-dev.txt
+
+      - name: Install runtime and development dependencies
+        run: |
+          python -m pip install --no-input -r backend/requirements.txt -r backend/requirements-dev.txt
+          python -m pip check
+
+      - name: Run real OS filesystem symlink tests (exact 5 node IDs must pass)
+        working-directory: backend
+        run: |
+          python -m pytest tests/test_nli_provider.py -k real_symlink -v -rs -o junit_family=xunit1 --junitxml=/tmp/real_symlink_results.xml
+          python - <<'PY'
+          import xml.etree.ElementTree as ET
+
+          EXPECTED_NODE_IDS = {
+              ("tests.test_nli_provider", "test_real_symlink_to_hf_cache_blobs_is_allowed"),
+              ("tests.test_nli_provider", "test_real_symlink_escaping_trusted_cache_is_rejected"),
+              ("tests.test_nli_provider", "test_real_symlink_to_other_revision_is_rejected"),
+              ("tests.test_nli_provider", "test_real_symlink_to_missing_target_is_rejected"),
+              ("tests.test_nli_provider", "test_real_symlink_to_directory_is_rejected"),
+          }
+
+          tree = ET.parse("/tmp/real_symlink_results.xml")
+          outcomes: dict[tuple[str, str], str] = {}
+          for tc in tree.iter("testcase"):
+              key = (tc.attrib.get("classname", ""), tc.attrib.get("name", ""))
+              if key in outcomes:
+                  raise SystemExit(f"Duplicate testcase entry in JUnit XML: {key}")
+              bad_tags = [child.tag for child in tc if child.tag in {"skipped", "failure", "error"}]
+              outcomes[key] = bad_tags[0] if bad_tags else "passed"
+
+          missing = sorted(EXPECTED_NODE_IDS - set(outcomes.keys()))
+          unexpected = sorted(set(outcomes.keys()) - EXPECTED_NODE_IDS)
+          non_passing = {k: v for k, v in sorted(outcomes.items()) if v != "passed"}
+
+          if missing or unexpected or non_passing:
+              raise SystemExit(
+                  f"Real symlink CI guard failed: missing={missing}, "
+                  f"unexpected={unexpected}, non_passing={non_passing}"
+              )
+          print("Verified: all 5 expected real filesystem symlink tests executed and passed.")
+          PY
+
+      - name: Run full backend test suite
+        working-directory: backend
+        run: |
+          python -m pytest -q

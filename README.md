@@ -2,32 +2,41 @@
 
 **Know what your AI can actually prove.**
 
-VeriDoc is an AI reliability and document intelligence platform that independently verifies AI-generated claims against user-provided source documents.
+VeriDoc's goal is to independently evaluate AI-generated answers against
+user-provided evidence. External AI platforms generate answers; VeriDoc is
+intended to assess claims and show the evidence behind each result. It is not a
+chatbot or a document question-answering assistant.
 
-It extracts factual claims, retrieves relevant evidence, identifies supported, contradicted, and unverified statements, and provides traceable source passages so users can understand why a claim received its verdict.
+## V1 product scope
 
-## Core Features
+The target V1 workflow captures an answer from an external AI platform, extracts
+claims, retrieves relevant evidence, verifies claims independently, and
+optionally requests a revision from a replaceable generation provider. The
+revised answer must be verified again. A copy-ready correction prompt and
+manual resubmission are the fallback.
 
-- **Claim-level verification:** Evaluate individual factual claims rather than entire responses.
-- **Evidence retrieval:** Find relevant passages from uploaded documents.
-- **Contradiction detection:** Identify claims that conflict with source material.
-- **Source attribution:** Link verification results to specific documents, pages, and passages.
-- **AI platform integration:** Connect with ChatGPT through a Chrome extension.
+This is the intended product workflow, not a description of fully shipped
+functionality. The current repository does not yet contain an NLI verifier,
+generation-provider integration, revision orchestration, frontend, or Chrome
+extension.
 
-## Planned Architecture
+## Current implementation
 
-VeriDoc consists of three components:
+The backend currently provides PDF and public web-source ingestion, local
+persistence and indexing, source-scoped evidence retrieval, and claim-candidate
+extraction. Claim extraction is heuristic: it does not determine whether a
+sentence is factual or verify it. Current implementation and test status are
+maintained in the [architecture documentation](docs/architecture/README.md).
 
-1. **Frontend:** React, TypeScript and Tailwind CSS.
-2. **Backend:** Python, FastAPI and SQLAlchemy.
-3. **Browser Extension:** Chrome Extension Manifest V3.
+## Intended component architecture
 
-## Project Status
-
-ðŸš§ Under active development.
-
-The initial milestone is an end-to-end document verification workflow, followed by retrieval quality improvements, evaluation and browser integration.
+1. **Backend/API:** Python, FastAPI, SQLAlchemy, SQLite, Ollama embeddings, and
+   local Qdrant storage.
+2. **Frontend:** Planned; no frontend application is present in this repository.
+3. **Browser extension:** Planned; no Chrome extension is present in this
+   repository.
 
 ## Vision
 
-Make AI-generated information more transparent, verifiable, and accountable through evidence-grounded verification.
+Make AI-generated information more transparent, verifiable, and accountable
+through evidence-grounded verification.

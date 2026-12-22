@@ -68,26 +68,29 @@ Verify the intended VeriDoc environment before installing dependencies.
 
 ---
 
-## Current State
+## Current State (13 December 2026)
 
-| Component | Status |
+The earlier status table was a December 2026 implementation checkpoint and is
+superseded by this current snapshot and the detailed
+[implementation status](architecture/implementation-status.md).
+
+| Component | Current status |
 |---|---|
-| FastAPI foundation | Implemented |
-| PDF upload and validation | Implemented and tested |
-| PDF text extraction | Implemented and tested |
-| File storage | Implemented and tested |
-| Document retrieval and deletion | Implemented and tested |
-| Sentence preprocessing | Implemented and tested |
-| Claim extraction API | Implemented and tested |
-| Database foundation | Implemented and tested |
-| SQLAlchemy ORM models and relationships | Implemented and tested |
-| Database persistence services | Pending |
-| Alembic migrations | Pending |
-| Claim identification | Pending |
-| Evidence retrieval | Pending |
-| Claim verification | Pending |
-| Verification report | Pending |
-| Chrome extension | Pending |
+| FastAPI API and service foundation | Tested |
+| PDF ingestion, local file storage, SQL persistence, and Qdrant indexing | Tested |
+| PDF-scoped evidence retrieval and document lifecycle | Tested |
+| Web-source fetching, extraction, persistence, retrieval, and deletion | Tested |
+| Claim-candidate extraction and persistence | Partially implemented; tests pass |
+| Alembic migrations and SQLAlchemy models | Tested |
+| NLI claim verification and verdict generation | Planned; not implemented |
+| Generation-provider integration and answer revision | Planned; not implemented |
+| Full verification workflow and report delivery | Planned; not implemented |
+| Frontend and Chrome extension | Planned; not implemented |
+| Authentication, authorization, and user-level data isolation | Proposed; no controls implemented |
+
+The complete backend suite was run on 13 December 2026: 293 passed, with one
+Starlette/httpx deprecation warning. Claim-extraction and document-retrieval
+work visible in the current worktree includes uncommitted changes.
 
 ---
 
@@ -408,6 +411,28 @@ Added five SQLAlchemy ORM models:
 - Connect document processing with automatic Qdrant indexing.
 - Integrate claim extraction with persisted extraction runs.
 - Implement claim-level evidence verification.
+
+---
+
+## 13 December 2026: Architecture Documentation Audit
+
+**Status:** Repository-grounded documentation added; no application code changed.
+
+### Findings
+- PDF and web evidence ingestion/retrieval are implemented and covered by the
+  current backend tests.
+- Claim extraction returns heuristic candidates and persists extraction runs;
+  it does not establish factuality or verify claims.
+- NLI verification, generation-provider integration, automatic revision,
+  re-verification, UI, and Chrome extension are not implemented.
+- The isolated benchmark completed smoke and CPU performance runs for pinned
+  MiniLM and DeBERTa candidates. No labelled dataset was supplied, and provider
+  calls were skipped because credentials were unavailable. No model was chosen.
+
+### Validation
+- Backend test suite: 293 passed, 1 existing deprecation warning.
+- See [architecture documentation](architecture/README.md) for system
+  boundaries, workflow status, ADRs, and unresolved decisions.
 
 
 ---

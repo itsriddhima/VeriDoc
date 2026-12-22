@@ -25,7 +25,7 @@ from app.services.pdf_extractor import (
     PDFExtractionError,
     extract_pdf_pages,
 )
-from app.services.vector_store import VectorStoreError
+from app.services.vector_store import RetrievedPassage, VectorStoreError
 
 logger = logging.getLogger(__name__)
 
@@ -236,6 +236,29 @@ class DocumentService:
         if document.file_path is None:
             raise DocumentNotFoundError("The requested document was not found.")
         return self.storage.get_path(str(document.id))
+
+    def retrieve_evidence(
+        self,
+        document_id: str,
+        query: str,
+        top_k: int | None = None,
+    ) -> list[RetrievedPassage]:
+        """Retrieve evidence from one active PDF and enforce document isolation."""
+
+        document = self._get_active_document(document_id)
+        canonical_document_id = str(document.id)
+        passages = self.retrieval_service.retrieve(
+            query=query,
+            top_k=top_k,
+            document_id=canonical_document_id,
+        )
+
+        if any(passage.document_id != canonical_document_id for passage in passages):
+            raise VectorStoreError(
+                "Document-scoped retrieval returned evidence from another source."
+            )
+
+        return passages
 
     def reindex_document(self, document_id: str) -> int:
         """Re-index an existing document's persisted SQL pages into Qdrant."""

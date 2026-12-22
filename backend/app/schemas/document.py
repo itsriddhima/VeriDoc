@@ -1,7 +1,7 @@
 
 """Response schemas for document operations."""
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 class ExtractedPageResponse(BaseModel):
@@ -21,3 +21,36 @@ class DocumentUploadResponse(BaseModel):
     page_count: int
     extraction_status: str
     pages: list[ExtractedPageResponse]
+
+
+class DocumentEvidenceRequest(BaseModel):
+    """Request body for retrieving evidence from one PDF document."""
+
+    query: str = Field(..., min_length=1)
+    top_k: int | None = Field(default=None, ge=1, le=50, strict=True)
+
+    @field_validator("query")
+    @classmethod
+    def validate_query(cls, value: str) -> str:
+        """Reject whitespace-only queries and normalize surrounding whitespace."""
+        query = value.strip()
+        if not query:
+            raise ValueError("Query must be a non-empty string.")
+        return query
+
+
+class DocumentEvidencePassageResponse(BaseModel):
+    """A retrieved passage with its PDF location and similarity score."""
+
+    text: str
+    document_id: str
+    page_number: int | None = Field(default=None, ge=1)
+    score: float
+
+
+class DocumentEvidenceResponse(BaseModel):
+    """Evidence passages retrieved from a single PDF document."""
+
+    document_id: str
+    query: str
+    passages: list[DocumentEvidencePassageResponse]

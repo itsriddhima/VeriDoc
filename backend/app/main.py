@@ -4,9 +4,11 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
-from .api.routes import claims, documents, health, web_sources
+from .api.routes import claims, documents, health, verification, web_sources
 from .core.config import settings
 from .services.evidence_retrieval import EvidenceRetrievalService
+from .services.nli_provider import CrossEncoderNLIProvider
+from .services.verification_pipeline import VerificationPipelineService
 
 
 @asynccontextmanager
@@ -14,7 +16,14 @@ async def lifespan(app: FastAPI):
     """Manage application-scoped infrastructure."""
 
     retrieval_service = EvidenceRetrievalService()
+    nli_provider = CrossEncoderNLIProvider()
+    verification_pipeline_service = VerificationPipelineService(
+        retrieval_service=retrieval_service,
+        nli_provider=nli_provider,
+    )
     app.state.retrieval_service = retrieval_service
+    app.state.nli_provider = nli_provider
+    app.state.verification_pipeline_service = verification_pipeline_service
 
     try:
         yield
@@ -46,6 +55,11 @@ def create_app() -> FastAPI:
 
     app.include_router(
         web_sources.router,
+        prefix="/api/v1",
+    )
+
+    app.include_router(
+        verification.router,
         prefix="/api/v1",
     )
 

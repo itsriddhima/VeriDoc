@@ -1,5 +1,7 @@
 """API endpoints for document ingestion and management."""
 
+from uuid import UUID
+
 from fastapi import (
     APIRouter,
     Depends,
@@ -15,7 +17,13 @@ from sqlalchemy.orm import Session
 from app.api.dependencies import get_evidence_retrieval_service
 from app.core.config import settings
 from app.core.database import get_db
-from app.schemas.document import DocumentUploadResponse
+from app.schemas.document import (
+    DocumentEvidencePassageResponse,
+    DocumentEvidenceRequest,
+    DocumentEvidenceResponse,
+    DocumentUploadResponse,
+)
+from app.services.embedding_provider import EmbeddingProviderError
 from app.services.document_service import (
     DocumentIndexingError,
     DocumentPersistenceError,
@@ -27,6 +35,7 @@ from app.services.file_storage import (
     DocumentNotFoundError,
     FileStorageError,
 )
+from app.services.vector_store import VectorStoreError
 
 
 router = APIRouter(tags=["documents"])
@@ -94,6 +103,50 @@ async def upload_document(
 
     finally:
         await file.close()
+
+
+@router.post(
+    "/documents/{document_id}/retrieve",
+    response_model=DocumentEvidenceResponse,
+)
+def retrieve_document_evidence(
+    document_id: str,
+    payload: DocumentEvidenceRequest,
+    document_service: DocumentService = Depends(get_document_service),
+) -> DocumentEvidenceResponse:
+    """Retrieve semantically relevant evidence scoped to one PDF document."""
+
+    try:
+        passages = document_service.retrieve_evidence(
+            document_id=document_id,
+            query=payload.query,
+            top_k=payload.top_k,
+        )
+    except DocumentNotFoundError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="The requested document was not found.",
+        ) from exc
+    except (EmbeddingProviderError, VectorStoreError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Evidence retrieval failed.",
+        ) from exc
+
+    canonical_document_id = str(UUID(document_id))
+    return DocumentEvidenceResponse(
+        document_id=canonical_document_id,
+        query=payload.query,
+        passages=[
+            DocumentEvidencePassageResponse(
+                text=passage.text,
+                document_id=canonical_document_id,
+                page_number=passage.page_number,
+                score=passage.score,
+            )
+            for passage in passages
+        ],
+    )
 
 
 @router.get("/documents/{document_id}")

@@ -8,9 +8,10 @@ from __future__ import annotations
 
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.schemas.verification import NLILabel, NLIScores, Verdict
+from app.services.identifiers import canonical_uuid, canonical_uuid_or_none
 from app.services.verdict_aggregation import ConflictScope, ReasonCode
 
 
@@ -46,6 +47,28 @@ class VerificationPipelineRequest(BaseModel):
     )
 
 
+    @field_validator("document_id")
+    @classmethod
+    def _canonical_document_id(cls, value: str | None) -> str | None:
+        """Documents are keyed by canonical UUID; reject anything else (422)."""
+        if value is None:
+            return None
+        return canonical_uuid(value)
+
+    @model_validator(mode="after")
+    def _canonical_scope(self) -> "VerificationPipelineRequest":
+        if self.source_type == "pdf" and self.source_id is not None:
+            canonical = canonical_uuid_or_none(self.source_id)
+            if canonical is not None and canonical != self.source_id:
+                object.__setattr__(self, "source_id", canonical)
+        if self.document_id is not None:
+            if self.source_type is not None and self.source_type != "pdf":
+                raise ValueError("document_id can only be combined with source_type='pdf'.")
+            if self.source_id is not None and self.source_id != self.document_id:
+                raise ValueError("document_id and source_id refer to different sources.")
+        return self
+
+
 class PolicyThresholdSummary(BaseModel):
     """Resolved policy thresholds used for a verification run."""
 
@@ -59,6 +82,53 @@ class PolicyThresholdSummary(BaseModel):
     min_contradiction_probability: float
     min_conflict_probability: float | None
     min_supporting_sources: int
+
+
+class RelevanceRecord(BaseModel):
+    """Why a window was judged relevant to the claim (anchor-based, not similarity)."""
+
+    model_config = ConfigDict(frozen=True)
+
+    reason_code: str
+    coverage: float
+    matched_terms: list[str]
+    missing_terms: list[str]
+    dropped_sentence_indices: list[int] = Field(default_factory=list)
+    page_furniture_removed: bool = False
+
+
+class RejectedEvidenceRecord(BaseModel):
+    """A retrieved window that was rejected before NLI, with the reason."""
+
+    model_config = ConfigDict(frozen=True)
+
+    window_id: str
+    parent_evidence_id: str
+    source_type: str
+    source_id: str
+    chunk_index: int
+    sentence_indices: list[int]
+    retrieval_score: float
+    text: str
+    locator_type: str | None = None
+    locator: dict[str, Any] | None = None
+    reason_code: str
+    coverage: float
+    matched_terms: list[str]
+    missing_terms: list[str]
+
+
+class DeterministicFindingRecord(BaseModel):
+    """Result of deterministic arithmetic evaluated outside NLI."""
+
+    model_config = ConfigDict(frozen=True)
+
+    kind: str
+    verdict: Verdict
+    expression: str
+    window_id: str
+    reason: str
+    effect: str
 
 
 class EvidenceProvenanceRecord(BaseModel):
@@ -84,6 +154,9 @@ class EvidenceProvenanceRecord(BaseModel):
     model_id: str
     model_revision: str
     duplicate_window_ids: list[str] = Field(default_factory=list)
+    source_window_id: str | None = None
+    relevance: RelevanceRecord | None = None
+    entailment_withheld_reason: str | None = None
 
 
 class ConflictSummary(BaseModel):
@@ -141,6 +214,10 @@ class AtomicClaimVerificationReport(BaseModel):
     conflicts: list[ConflictSummary]
     overlap_groups: list[OverlapGroupSummary]
     sources: list[SourceStanceSummary]
+    candidate_windows: int = 0
+    relevant_windows: int = 0
+    rejected_evidence: list[RejectedEvidenceRecord] = Field(default_factory=list)
+    deterministic_finding: DeterministicFindingRecord | None = None
 
 
 class CompoundClaimVerificationReport(BaseModel):
@@ -166,6 +243,7 @@ class StageLatencyMs(BaseModel):
     extraction_ms: float
     retrieval_ms: float
     windowing_ms: float
+    relevance_ms: float = 0.0
     nli_ms: float
     aggregation_ms: float
     total_ms: float

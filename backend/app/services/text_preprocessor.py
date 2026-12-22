@@ -1,7 +1,8 @@
-﻿"""Utilities for splitting AI-generated responses into sentences."""
+"""Utilities for splitting AI-generated responses into sentences."""
 
-import re
 from dataclasses import dataclass
+
+from app.services.sentence_boundaries import find_sentence_boundaries
 
 
 @dataclass(frozen=True)
@@ -14,9 +15,6 @@ class Sentence:
     end_char: int
 
 
-_SENTENCE_BOUNDARY = re.compile(
-    r'(?<=[.!?])(?:["\')\]]*)\s+'
-)
 
 
 def split_sentences(text: str) -> list[Sentence]:
@@ -28,8 +26,8 @@ def split_sentences(text: str) -> list[Sentence]:
     sentences: list[Sentence] = []
     start = 0
 
-    for match in _SENTENCE_BOUNDARY.finditer(text):
-        end = match.start()
+    for boundary_end, next_start in find_sentence_boundaries(text):
+        end = boundary_end
 
         while start < end and text[start].isspace():
             start += 1
@@ -47,7 +45,7 @@ def split_sentences(text: str) -> list[Sentence]:
                 )
             )
 
-        start = match.end()
+        start = next_start
 
     end = len(text)
 

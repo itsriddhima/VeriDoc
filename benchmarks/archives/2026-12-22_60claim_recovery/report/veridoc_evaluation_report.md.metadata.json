@@ -1,0 +1,5 @@
+{
+  "summary": "End-to-end VeriDoc product evaluation report across 60 ground-truth claims from 3 PDFs, including ingestion summary, per-document and consolidated scorecards, confusion matrices, 43-claim failure analysis, top 5 engineering weaknesses, and recommended next milestone.",
+  "updatedAt": "2026-12-22T11:36:35.676519Z",
+  "userFacing": true
+}

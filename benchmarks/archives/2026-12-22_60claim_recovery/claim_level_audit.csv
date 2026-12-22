@@ -1,0 +1,61 @@
+claim_id,doc_key,category,expected_label,predicted_label,ground_truth_valid,evidence_location,issue,confidence
+KR-S1,kestrel,supported,SUPPORTED,CONTRADICTED,YES,kestrel p.1,None,HIGH
+KR-S2,kestrel,supported,SUPPORTED,INSUFFICIENT_EVIDENCE,YES,kestrel p.2,None,HIGH
+KR-S3,kestrel,supported,SUPPORTED,INSUFFICIENT_EVIDENCE,YES,kestrel p.4,None,HIGH
+KR-S4,kestrel,supported,SUPPORTED,INSUFFICIENT_EVIDENCE,YES,kestrel p.5,None,HIGH
+KR-S5,kestrel,supported,SUPPORTED,SUPPORTED,YES,kestrel p.6,None,HIGH
+KR-C1,kestrel,contradicted,CONTRADICTED,INSUFFICIENT_EVIDENCE,YES,kestrel p.2,None,HIGH
+KR-C2,kestrel,contradicted,CONTRADICTED,INSUFFICIENT_EVIDENCE,YES,kestrel p.2,None,HIGH
+KR-C3,kestrel,contradicted,CONTRADICTED,INSUFFICIENT_EVIDENCE,YES,kestrel p.3,None,HIGH
+KR-C4,kestrel,contradicted,CONTRADICTED,INSUFFICIENT_EVIDENCE,YES,kestrel p.4,None,HIGH
+KR-C5,kestrel,contradicted,CONTRADICTED,CONTRADICTED,YES,kestrel p.5,None,HIGH
+KR-I1,kestrel,insufficient_relevant,INSUFFICIENT_EVIDENCE,INSUFFICIENT_EVIDENCE,YES,kestrel p.3,None,HIGH
+KR-I2,kestrel,insufficient_relevant,INSUFFICIENT_EVIDENCE,CONTRADICTED,YES,kestrel p.6,None,HIGH
+KR-I3,kestrel,insufficient_relevant,INSUFFICIENT_EVIDENCE,INSUFFICIENT_EVIDENCE,YES,kestrel p.3,None,HIGH
+KR-U1,kestrel,unrelated_absent,INSUFFICIENT_EVIDENCE,CONTRADICTED,YES,kestrel (absent from corpus),None,HIGH
+KR-U2,kestrel,unrelated_absent,INSUFFICIENT_EVIDENCE,INSUFFICIENT_EVIDENCE,YES,kestrel (absent from corpus),None,HIGH
+KR-U3,kestrel,unrelated_absent,INSUFFICIENT_EVIDENCE,INSUFFICIENT_EVIDENCE,YES,kestrel (absent from corpus),None,HIGH
+KR-N1,kestrel,numerical_table,SUPPORTED,INSUFFICIENT_EVIDENCE,YES,kestrel p.3,None,HIGH
+KR-N2,kestrel,numerical_table,CONTRADICTED,INSUFFICIENT_EVIDENCE,YES,kestrel p.1,None,HIGH
+KR-P1,kestrel,compound_paraphrased,SUPPORTED,CONTRADICTED,YES,kestrel p.3,None,HIGH
+KR-P2,kestrel,compound_paraphrased,CONTRADICTED,INSUFFICIENT_EVIDENCE,YES,kestrel p.4,"Annotation lists only p.4; first clause ($2,500 L&D) is on p.5, second clause (PTO 120h in yr 4) is on p.4",HIGH
+VM-S1,vervemetrics,supported,SUPPORTED,CONTRADICTED,YES,vervemetrics p.1,None,HIGH
+VM-S2,vervemetrics,supported,SUPPORTED,INSUFFICIENT_EVIDENCE,YES,vervemetrics p.2,None,HIGH
+VM-S3,vervemetrics,supported,SUPPORTED,INSUFFICIENT_EVIDENCE,YES,vervemetrics p.6,None,HIGH
+VM-S4,vervemetrics,supported,SUPPORTED,CONTRADICTED,YES,vervemetrics p.4,None,HIGH
+VM-S5,vervemetrics,supported,SUPPORTED,CONTRADICTED,YES,vervemetrics p.6,None,HIGH
+VM-C1,vervemetrics,contradicted,CONTRADICTED,INSUFFICIENT_EVIDENCE,YES,vervemetrics p.2,None,HIGH
+VM-C2,vervemetrics,contradicted,CONTRADICTED,CONTRADICTED,YES,vervemetrics p.3,None,HIGH
+VM-C3,vervemetrics,contradicted,CONTRADICTED,INSUFFICIENT_EVIDENCE,YES,vervemetrics p.6,None,HIGH
+VM-C4,vervemetrics,contradicted,CONTRADICTED,CONTRADICTED,YES,vervemetrics p.6,None,HIGH
+VM-C5,vervemetrics,contradicted,CONTRADICTED,INSUFFICIENT_EVIDENCE,YES,vervemetrics p.4,None,HIGH
+VM-I1,vervemetrics,insufficient_relevant,INSUFFICIENT_EVIDENCE,CONTRADICTED,YES,vervemetrics p.1,None,HIGH
+VM-I2,vervemetrics,insufficient_relevant,INSUFFICIENT_EVIDENCE,INSUFFICIENT_EVIDENCE,YES,vervemetrics p.3,None,HIGH
+VM-I3,vervemetrics,insufficient_relevant,INSUFFICIENT_EVIDENCE,INSUFFICIENT_EVIDENCE,YES,vervemetrics p.4,None,HIGH
+VM-U1,vervemetrics,unrelated_absent,INSUFFICIENT_EVIDENCE,INSUFFICIENT_EVIDENCE,YES,vervemetrics (absent from corpus),None,HIGH
+VM-U2,vervemetrics,unrelated_absent,INSUFFICIENT_EVIDENCE,CONTRADICTED,YES,vervemetrics (absent from corpus),None,HIGH
+VM-U3,vervemetrics,unrelated_absent,INSUFFICIENT_EVIDENCE,INSUFFICIENT_EVIDENCE,YES,vervemetrics (absent from corpus),None,HIGH
+VM-N1,vervemetrics,numerical_table,SUPPORTED,INSUFFICIENT_EVIDENCE,YES,vervemetrics p.2,None,HIGH
+VM-N2,vervemetrics,numerical_table,CONTRADICTED,INSUFFICIENT_EVIDENCE,YES,vervemetrics p.4,None,HIGH
+VM-P1,vervemetrics,compound_paraphrased,SUPPORTED,INSUFFICIENT_EVIDENCE,YES,vervemetrics p.4,None,HIGH
+VM-P2,vervemetrics,compound_paraphrased,CONTRADICTED,INSUFFICIENT_EVIDENCE,YES,vervemetrics p.1,"Annotation lists only p.1; first clause (1,840 customers) is on p.3, second clause (NRR) is on p.1",HIGH
+SB-S1,synbio,supported,SUPPORTED,CONTRADICTED,YES,synbio p.1,None,HIGH
+SB-S2,synbio,supported,SUPPORTED,CONTRADICTED,YES,synbio p.2,None,HIGH
+SB-S3,synbio,supported,SUPPORTED,CONTRADICTED,YES,synbio p.3,None,HIGH
+SB-S4,synbio,supported,SUPPORTED,INSUFFICIENT_EVIDENCE,YES,synbio p.4,None,HIGH
+SB-S5,synbio,supported,SUPPORTED,INSUFFICIENT_EVIDENCE,YES,synbio p.5,None,HIGH
+SB-C1,synbio,contradicted,CONTRADICTED,CONTRADICTED,YES,synbio p.5,None,HIGH
+SB-C2,synbio,contradicted,CONTRADICTED,INSUFFICIENT_EVIDENCE,YES,synbio p.4,None,HIGH
+SB-C3,synbio,contradicted,CONTRADICTED,CONTRADICTED,YES,synbio p.5,None,HIGH
+SB-C4,synbio,contradicted,CONTRADICTED,SUPPORTED,YES,synbio p.5,None,HIGH
+SB-C5,synbio,contradicted,CONTRADICTED,CONTRADICTED,YES,synbio p.5,None,HIGH
+SB-I1,synbio,insufficient_relevant,INSUFFICIENT_EVIDENCE,CONTRADICTED,YES,synbio p.4,None,HIGH
+SB-I2,synbio,insufficient_relevant,INSUFFICIENT_EVIDENCE,CONTRADICTED,YES,synbio p.1,None,HIGH
+SB-I3,synbio,insufficient_relevant,INSUFFICIENT_EVIDENCE,CONTRADICTED,YES,synbio p.1,None,HIGH
+SB-U1,synbio,unrelated_absent,INSUFFICIENT_EVIDENCE,CONTRADICTED,YES,synbio (absent from corpus),None,HIGH
+SB-U2,synbio,unrelated_absent,INSUFFICIENT_EVIDENCE,CONTRADICTED,YES,synbio (absent from corpus),None,HIGH
+SB-U3,synbio,unrelated_absent,INSUFFICIENT_EVIDENCE,CONTRADICTED,YES,synbio (absent from corpus),None,HIGH
+SB-N1,synbio,numerical_table,SUPPORTED,CONTRADICTED,YES,synbio p.4,None,HIGH
+SB-N2,synbio,numerical_table,CONTRADICTED,CONTRADICTED,YES,synbio p.3,None,HIGH
+SB-P1,synbio,compound_paraphrased,SUPPORTED,CONTRADICTED,YES,synbio p.6,None,HIGH
+SB-P2,synbio,compound_paraphrased,CONTRADICTED,CONTRADICTED,YES,synbio p.3,"Annotation lists only p.3; first clause (CSTR 68C/pH 8.0/250 rpm) is on p.2, second clause (t1/2=11.2h) is on p.3",HIGH

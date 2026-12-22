@@ -1,0 +1,602 @@
+[
+  {
+    "id": "KR-S1",
+    "doc_key": "kestrel",
+    "document_id": "47b45bd02f904a4a840662268b7bff56",
+    "category": "supported",
+    "expected_verdict": "SUPPORTED",
+    "claim": "Kestrel Robotics, Inc. was founded in 2018 by CEO Dr. Marcus Chen and CTO Priya Nair.",
+    "page": 1,
+    "source_passage": "Founded in 2018 by CEO Dr. Marcus Chen and CTO Priya Nair, Kestrel designs autonomous warehouse-sorting robots and precision agricultural drones."
+  },
+  {
+    "id": "KR-S2",
+    "doc_key": "kestrel",
+    "document_id": "47b45bd02f904a4a840662268b7bff56",
+    "category": "supported",
+    "expected_verdict": "SUPPORTED",
+    "claim": "Employees working shifts of 6 consecutive hours or more are entitled to one unpaid 30-minute meal break and two paid 15-minute rest breaks.",
+    "page": 2,
+    "source_passage": "Employees working shifts of 6 consecutive hours or more are entitled to one unpaid 30-minute meal break and two paid 15-minute rest breaks."
+  },
+  {
+    "id": "KR-S3",
+    "doc_key": "kestrel",
+    "document_id": "47b45bd02f904a4a840662268b7bff56",
+    "category": "supported",
+    "expected_verdict": "SUPPORTED",
+    "claim": "Full-Time Regular employees with at least 12 months of continuous service who are primary caregivers receive 16 weeks of 100% paid parental leave.",
+    "page": 4,
+    "source_passage": "Full-Time Regular employees with at least 12 months of continuous service are eligible for paid parental leave following the birth, adoption, or foster placement of a child. Primary caregivers receive 16 weeks of 100% paid leave, while secondary caregivers receive 8 weeks of 100% paid leave."
+  },
+  {
+    "id": "KR-S4",
+    "doc_key": "kestrel",
+    "document_id": "47b45bd02f904a4a840662268b7bff56",
+    "category": "supported",
+    "expected_verdict": "SUPPORTED",
+    "claim": "Any safety incident or near-miss in the Austin Robotics Lab or Portland Prototyping Bay must be reported to Environmental Health & Safety within 4 hours of occurrence via the internal incident portal.",
+    "page": 5,
+    "source_passage": "Any safety incident or near-miss must be reported to Environmental Health & Safety (EHS) within 4 hours of occurrence via the internal incident portal."
+  },
+  {
+    "id": "KR-S5",
+    "doc_key": "kestrel",
+    "document_id": "47b45bd02f904a4a840662268b7bff56",
+    "category": "supported",
+    "expected_verdict": "SUPPORTED",
+    "claim": "Outside employment with any direct competitor in warehouse automation or agricultural drones is strictly prohibited for Kestrel Robotics employees.",
+    "page": 6,
+    "source_passage": "Outside employment with any direct competitor in warehouse automation or agricultural drones is strictly prohibited."
+  },
+  {
+    "id": "KR-C1",
+    "doc_key": "kestrel",
+    "document_id": "47b45bd02f904a4a840662268b7bff56",
+    "category": "contradicted",
+    "expected_verdict": "CONTRADICTED",
+    "claim": "Fixed-Term Contractors at Kestrel Robotics are eligible for company-sponsored health insurance starting on the first day of the calendar month following their hire date.",
+    "page": 2,
+    "source_passage": "Probationary employees receive full health insurance starting on the first day of the calendar month following their hire date, EXCEPT Fixed-Term Contractors who are ineligible for company-sponsored health plans."
+  },
+  {
+    "id": "KR-C2",
+    "doc_key": "kestrel",
+    "document_id": "47b45bd02f904a4a840662268b7bff56",
+    "category": "contradicted",
+    "expected_verdict": "CONTRADICTED",
+    "claim": "All Kestrel Robotics employees, including Hardware Assembly Technicians and Field Service Engineers, may work a 3-day in-office hybrid schedule if they live within 45 miles of Portland HQ.",
+    "page": 2,
+    "source_passage": "Hardware Assembly Technicians (Level H1–H3) and Field Service Engineers are exempt from the hybrid model and must work on-site or at client facilities five days per week."
+  },
+  {
+    "id": "KR-C3",
+    "doc_key": "kestrel",
+    "document_id": "47b45bd02f904a4a840662268b7bff56",
+    "category": "contradicted",
+    "expected_verdict": "CONTRADICTED",
+    "claim": "Employees who receive an individual performance rating of 2 on the Annual Performance Bonus Plan remain eligible for a partial individual bonus multiplier if company revenue attainment exceeds 100%.",
+    "page": 3,
+    "source_passage": "Employees who receive a rating of 1 or 2 receive a 0% individual multiplier regardless of company revenue attainment."
+  },
+  {
+    "id": "KR-C4",
+    "doc_key": "kestrel",
+    "document_id": "47b45bd02f904a4a840662268b7bff56",
+    "category": "contradicted",
+    "expected_verdict": "CONTRADICTED",
+    "claim": "Upon resignation, Kestrel Robotics employees may cash out any unused weeks from their 4-week paid sabbatical.",
+    "page": 4,
+    "source_passage": "Employees may not cash out unused sabbatical weeks upon resignation."
+  },
+  {
+    "id": "KR-C5",
+    "doc_key": "kestrel",
+    "document_id": "47b45bd02f904a4a840662268b7bff56",
+    "category": "contradicted",
+    "expected_verdict": "CONTRADICTED",
+    "claim": "Business travel receipts submitted more than 60 calendar days after trip completion are automatically reimbursed by Payroll without needing executive approval.",
+    "page": 5,
+    "source_passage": "receipts submitted more than 60 days after completion will not be reimbursed without CFO written approval."
+  },
+  {
+    "id": "KR-I1",
+    "doc_key": "kestrel",
+    "document_id": "47b45bd02f904a4a840662268b7bff56",
+    "category": "insufficient_relevant",
+    "expected_verdict": "INSUFFICIENT_EVIDENCE",
+    "claim": "Kestrel Robotics' Munich Field Office employees receive a higher base salary than Portland HQ employees in the same job band.",
+    "page": 3,
+    "source_passage": "Table 3.1 Job Bands and Base Salary Ranges (USD, U.S. Sites) and Footnote 2 cover Portland HQ and Austin Robotics Lab only; Munich salary bands are not stated."
+  },
+  {
+    "id": "KR-I2",
+    "doc_key": "kestrel",
+    "document_id": "47b45bd02f904a4a840662268b7bff56",
+    "category": "insufficient_relevant",
+    "expected_verdict": "INSUFFICIENT_EVIDENCE",
+    "claim": "David Morales, the Payroll Manager at Portland HQ, joined Kestrel Robotics before 2022.",
+    "page": 6,
+    "source_passage": "Appendix A lists Payroll & 401(k): David Morales, Payroll Mgr., Portland HQ, without a hire date."
+  },
+  {
+    "id": "KR-I3",
+    "doc_key": "kestrel",
+    "document_id": "47b45bd02f904a4a840662268b7bff56",
+    "category": "insufficient_relevant",
+    "expected_verdict": "INSUFFICIENT_EVIDENCE",
+    "claim": "Kestrel Robotics' 401(k) plan administered by Apex Fiduciary Services offers at least 15 target-date mutual fund investment options.",
+    "page": 3,
+    "source_passage": "Section 3.3 describes Apex Fiduciary Services as the 401(k) administrator, eligibility, match, and vesting, without listing investment options."
+  },
+  {
+    "id": "KR-U1",
+    "doc_key": "kestrel",
+    "document_id": "47b45bd02f904a4a840662268b7bff56",
+    "category": "unrelated_absent",
+    "expected_verdict": "INSUFFICIENT_EVIDENCE",
+    "claim": "Kestrel Robotics requires all employees to use hardware security keys for SSH access to production servers.",
+    "page": null,
+    "source_passage": "Absent from the document."
+  },
+  {
+    "id": "KR-U2",
+    "doc_key": "kestrel",
+    "document_id": "47b45bd02f904a4a840662268b7bff56",
+    "category": "unrelated_absent",
+    "expected_verdict": "INSUFFICIENT_EVIDENCE",
+    "claim": "The Portland HQ cafeteria provides subsidized vegetarian lunches to all on-site staff every weekday.",
+    "page": null,
+    "source_passage": "Absent from the document."
+  },
+  {
+    "id": "KR-U3",
+    "doc_key": "kestrel",
+    "document_id": "47b45bd02f904a4a840662268b7bff56",
+    "category": "unrelated_absent",
+    "expected_verdict": "INSUFFICIENT_EVIDENCE",
+    "claim": "Kestrel Robotics sponsors an annual tuition-free summer robotics camp for children of full-time employees.",
+    "page": null,
+    "source_passage": "Absent from the document."
+  },
+  {
+    "id": "KR-N1",
+    "doc_key": "kestrel",
+    "document_id": "47b45bd02f904a4a840662268b7bff56",
+    "category": "numerical_table",
+    "expected_verdict": "SUPPORTED",
+    "claim": "At the Austin Robotics Lab, the midpoint base salary for a P2 (Mid) Software Engineer is $110,200.",
+    "page": 3,
+    "source_passage": "Table 3.1: P2 (Mid) Midpoint ($) = 116,000; Footnote 2: Austin Robotics Lab base salary ranges are adjusted by a geographic differential factor of 0.95 relative to Portland HQ rates (116000 * 0.95 = 110200)."
+  },
+  {
+    "id": "KR-N2",
+    "doc_key": "kestrel",
+    "document_id": "47b45bd02f904a4a840662268b7bff56",
+    "category": "numerical_table",
+    "expected_verdict": "CONTRADICTED",
+    "claim": "Across Kestrel Robotics' three operating sites as of January 1, 2026, more than 70% of the company's 642 active personnel are based at the Portland headquarters.",
+    "page": 1,
+    "source_passage": "642 active personnel across three operating sites: 418 at the Portland headquarters, 156 at the Austin Robotics Lab, and 68 at the Munich Field Office (418 / 642 = 65.11%)."
+  },
+  {
+    "id": "KR-P1",
+    "doc_key": "kestrel",
+    "document_id": "47b45bd02f904a4a840662268b7bff56",
+    "category": "compound_paraphrased",
+    "expected_verdict": "SUPPORTED",
+    "claim": "Full-Time Regular employees who have completed 30 days of service are eligible for the 401(k) plan, and their own salary deferrals are immediately 100% vested.",
+    "page": 3,
+    "source_passage": "Full-time and Part-Time Regular employees who have completed 30 days of service are eligible to contribute up to the IRS annual limit... Employee deferrals are always 100% immediately vested."
+  },
+  {
+    "id": "KR-P2",
+    "doc_key": "kestrel",
+    "document_id": "47b45bd02f904a4a840662268b7bff56",
+    "category": "compound_paraphrased",
+    "expected_verdict": "CONTRADICTED",
+    "claim": "All full-time Kestrel Robotics employees receive an annual $2,500 Learning & Development stipend, and they also receive 120 hours of annual PTO during their fourth year of service.",
+    "page": 4,
+    "source_passage": "Page 5: all FT employees receive an annual $2,500 Learning & Development stipend; Page 4 Table: 3 to 5 years completed tenure receives 160 hours (20 days) annual PTO, not 120 hours."
+  },
+  {
+    "id": "VM-S1",
+    "doc_key": "vervemetrics",
+    "document_id": "12238f86cb334498bb8148434393d856",
+    "category": "supported",
+    "expected_verdict": "SUPPORTED",
+    "claim": "VerveMetrics Holdings Corp. completed the acquisition of TraceLogic GmbH on July 14, 2025, for $38.5 million in cash and $12.0 million in restricted stock.",
+    "page": 1,
+    "source_passage": "We also completed the acquisition of TraceLogic GmbH (Munich, Germany) on July 14, 2025, for $38.5 million in cash and $12.0 million in restricted stock."
+  },
+  {
+    "id": "VM-S2",
+    "doc_key": "vervemetrics",
+    "document_id": "12238f86cb334498bb8148434393d856",
+    "category": "supported",
+    "expected_verdict": "SUPPORTED",
+    "claim": "VerveMetrics' GAAP gross margin improved from 72.3% in FY2024 to 74.1% in FY2025.",
+    "page": 2,
+    "source_passage": "Overall GAAP gross margin improved from 72.3% in FY2024 to 74.1% in FY2025, driven by higher mix of Subscription & Cloud revenue."
+  },
+  {
+    "id": "VM-S3",
+    "doc_key": "vervemetrics",
+    "document_id": "12238f86cb334498bb8148434393d856",
+    "category": "supported",
+    "expected_verdict": "SUPPORTED",
+    "claim": "No single customer accounted for more than 4.8% of VerveMetrics' total revenue in FY2025.",
+    "page": 6,
+    "source_passage": "No single customer accounted for more than 4.8% of total revenue in FY2025."
+  },
+  {
+    "id": "VM-S4",
+    "doc_key": "vervemetrics",
+    "document_id": "12238f86cb334498bb8148434393d856",
+    "category": "supported",
+    "expected_verdict": "SUPPORTED",
+    "claim": "On November 12, 2025, VerveMetrics' Board of Directors authorized a $50.0 million share repurchase program, under which zero shares were repurchased during FY2025.",
+    "page": 4,
+    "source_passage": "On November 12, 2025, the Board of Directors authorized a $50.0 million share repurchase program; zero shares were repurchased during FY2025."
+  },
+  {
+    "id": "VM-S5",
+    "doc_key": "vervemetrics",
+    "document_id": "12238f86cb334498bb8148434393d856",
+    "category": "supported",
+    "expected_verdict": "SUPPORTED",
+    "claim": "Grant & Sterling LLP audited VerveMetrics' consolidated financial statements for FY2025 and issued an unqualified opinion dated February 26, 2026.",
+    "page": 6,
+    "source_passage": "Consolidated financial statements for FY2025 were audited by Grant & Sterling LLP, which issued an unqualified opinion dated February 26, 2026."
+  },
+  {
+    "id": "VM-C1",
+    "doc_key": "vervemetrics",
+    "document_id": "12238f86cb334498bb8148434393d856",
+    "category": "contradicted",
+    "expected_verdict": "CONTRADICTED",
+    "claim": "VerveMetrics' Professional Services Revenue increased from FY2024 to FY2025.",
+    "page": 2,
+    "source_passage": "Consolidated Statements of Operations table: Professional Services Revenue was 64.4 ($M) in FY2025 vs. 65.6 ($M) in FY2024."
+  },
+  {
+    "id": "VM-C2",
+    "doc_key": "vervemetrics",
+    "document_id": "12238f86cb334498bb8148434393d856",
+    "category": "contradicted",
+    "expected_verdict": "CONTRADICTED",
+    "claim": "Excluding the inorganic contribution from TraceLogic GmbH, VerveMetrics' organic EMEA revenue declined in FY2025 compared to FY2024.",
+    "page": 3,
+    "source_passage": "Footnote 2: Excluding the $14.2 million inorganic contribution from TraceLogic GmbH (acquired July 14, 2025), organic EMEA revenue grew 12.2% year-over-year..."
+  },
+  {
+    "id": "VM-C3",
+    "doc_key": "vervemetrics",
+    "document_id": "12238f86cb334498bb8148434393d856",
+    "category": "contradicted",
+    "expected_verdict": "CONTRADICTED",
+    "claim": "VerveMetrics' management guidance for FY2026 assumes at least one additional software acquisition during calendar year 2026.",
+    "page": 6,
+    "source_passage": "This guidance assumes no additional acquisitions during calendar year 2026 and an effective Non-GAAP tax rate of 21.0%."
+  },
+  {
+    "id": "VM-C4",
+    "doc_key": "vervemetrics",
+    "document_id": "12238f86cb334498bb8148434393d856",
+    "category": "contradicted",
+    "expected_verdict": "CONTRADICTED",
+    "claim": "All 7 directors on VerveMetrics' Board of Directors qualify as independent under NYSE listing standards.",
+    "page": 6,
+    "source_passage": "VerveMetrics' Board comprises 7 directors, 5 of whom qualify as independent under NYSE listing standards."
+  },
+  {
+    "id": "VM-C5",
+    "doc_key": "vervemetrics",
+    "document_id": "12238f86cb334498bb8148434393d856",
+    "category": "contradicted",
+    "expected_verdict": "CONTRADICTED",
+    "claim": "VerveMetrics' Long-Term Debt (Principal) increased between December 31, 2024 and December 31, 2025.",
+    "page": 4,
+    "source_passage": "Balance Sheet table: Long-Term Debt (Principal) was 60.0 ($M) on Dec 31, 2025 vs. 85.0 ($M) on Dec 31, 2024."
+  },
+  {
+    "id": "VM-I1",
+    "doc_key": "vervemetrics",
+    "document_id": "12238f86cb334498bb8148434393d856",
+    "category": "insufficient_relevant",
+    "expected_verdict": "INSUFFICIENT_EVIDENCE",
+    "claim": "Julian Mercer became Chief Executive Officer of VerveMetrics Holdings Corp. in 2021.",
+    "page": 1,
+    "source_passage": "Page 1 names Julian Mercer as Chief Executive Officer (dated February 26, 2026), without stating when he assumed the role."
+  },
+  {
+    "id": "VM-I2",
+    "doc_key": "vervemetrics",
+    "document_id": "12238f86cb334498bb8148434393d856",
+    "category": "insufficient_relevant",
+    "expected_verdict": "INSUFFICIENT_EVIDENCE",
+    "claim": "The 92 contractors working for VerveMetrics at year-end 2025 were all assigned to the Industrial Telemetry & IoT segment.",
+    "page": 3,
+    "source_passage": "Section 3.2 mentions 1,685 full-time employees at year-end (excluding 92 contractors), without assigning contractors to a segment."
+  },
+  {
+    "id": "VM-I3",
+    "doc_key": "vervemetrics",
+    "document_id": "12238f86cb334498bb8148434393d856",
+    "category": "insufficient_relevant",
+    "expected_verdict": "INSUFFICIENT_EVIDENCE",
+    "claim": "VerveMetrics' $60.0 million in Long-Term Debt as of December 31, 2025 carries a fixed annual interest rate of 5.25%.",
+    "page": 4,
+    "source_passage": "Page 4 lists Long-Term Debt (Principal) of $60.0M and Page 2 lists Interest Expense, Net of $(4.2)M, without stating the interest rate."
+  },
+  {
+    "id": "VM-U1",
+    "doc_key": "vervemetrics",
+    "document_id": "12238f86cb334498bb8148434393d856",
+    "category": "unrelated_absent",
+    "expected_verdict": "INSUFFICIENT_EVIDENCE",
+    "claim": "VerveMetrics' corporate headquarters is located in Denver, Colorado.",
+    "page": null,
+    "source_passage": "Absent from the document."
+  },
+  {
+    "id": "VM-U2",
+    "doc_key": "vervemetrics",
+    "document_id": "12238f86cb334498bb8148434393d856",
+    "category": "unrelated_absent",
+    "expected_verdict": "INSUFFICIENT_EVIDENCE",
+    "claim": "VerveMetrics' CloudPulse AI analytics suite is built exclusively on Google Cloud TPU v5p accelerators.",
+    "page": null,
+    "source_passage": "Absent from the document."
+  },
+  {
+    "id": "VM-U3",
+    "doc_key": "vervemetrics",
+    "document_id": "12238f86cb334498bb8148434393d856",
+    "category": "unrelated_absent",
+    "expected_verdict": "INSUFFICIENT_EVIDENCE",
+    "claim": "VerveMetrics paid a quarterly cash dividend of $0.15 per share to common stockholders throughout FY2025.",
+    "page": null,
+    "source_passage": "Absent from the document."
+  },
+  {
+    "id": "VM-N1",
+    "doc_key": "vervemetrics",
+    "document_id": "12238f86cb334498bb8148434393d856",
+    "category": "numerical_table",
+    "expected_verdict": "SUPPORTED",
+    "claim": "In FY2025, VerveMetrics' combined Research & Development, Sales & Marketing, and General & Administrative operating expenses totaled $295.4 million.",
+    "page": 2,
+    "source_passage": "Table: R&D = 112.6, S&M = 134.2, G&A = 48.6 (112.6 + 134.2 + 48.6 = 295.4)."
+  },
+  {
+    "id": "VM-N2",
+    "doc_key": "vervemetrics",
+    "document_id": "12238f86cb334498bb8148434393d856",
+    "category": "numerical_table",
+    "expected_verdict": "CONTRADICTED",
+    "claim": "As of December 31, 2025, VerveMetrics' Goodwill & Intangible Assets accounted for approximately 18.0% of Total Assets.",
+    "page": 4,
+    "source_passage": "Balance Sheet table: Goodwill & Intangible Assets = 156.8, Total Assets = 568.4 (156.8 / 568.4 = 27.59%, not 18.0%)."
+  },
+  {
+    "id": "VM-P1",
+    "doc_key": "vervemetrics",
+    "document_id": "12238f86cb334498bb8148434393d856",
+    "category": "compound_paraphrased",
+    "expected_verdict": "SUPPORTED",
+    "claim": "VerveMetrics generated $94.1 million in operating cash flow during FY2025, and after subtracting $15.8 million in capital expenditures, its Free Cash Flow was $78.3 million.",
+    "page": 4,
+    "source_passage": "Operating cash flow was $94.1 million, less capital expenditures of $15.8 million, resulting in Free Cash Flow of $78.3 million."
+  },
+  {
+    "id": "VM-P2",
+    "doc_key": "vervemetrics",
+    "document_id": "12238f86cb334498bb8148434393d856",
+    "category": "compound_paraphrased",
+    "expected_verdict": "CONTRADICTED",
+    "claim": "In FY2025, VerveMetrics served 1,840 total enterprise customers, and its Net Revenue Retention decreased from 114% in FY2024 to 111% in FY2025.",
+    "page": 1,
+    "source_passage": "Page 3: 1,840 total enterprise customers; Page 1 Table: Net Revenue Retention was 114% in FY2025 vs. 111% in FY2024 (+300 bps)."
+  },
+  {
+    "id": "SB-S1",
+    "doc_key": "synbio",
+    "document_id": "1ca7628c09e741709b90e4b44928fd66",
+    "category": "supported",
+    "expected_verdict": "SUPPORTED",
+    "claim": "In 10-liter continuous stirred-tank bioreactors operated at 68°C and pH 8.0, CascPET-4M-DS achieved 91.4% ± 1.8% conversion of post-consumer amorphous PET film into TPA within 14 hours.",
+    "page": 1,
+    "source_passage": "In 10-liter continuous stirred-tank bioreactors operated at 68°C and pH 8.0, CascPET-4M-DS achieved 91.4% ± 1.8% conversion of post-consumer amorphous PET film into terephthalic acid (TPA) within 14 hours."
+  },
+  {
+    "id": "SB-S2",
+    "doc_key": "synbio",
+    "document_id": "1ca7628c09e741709b90e4b44928fd66",
+    "category": "supported",
+    "expected_verdict": "SUPPORTED",
+    "claim": "The four enzyme variants were expressed in E. coli BL21(DE3) cells and purified via Ni-NTA affinity chromatography to greater than 95% purity.",
+    "page": 2,
+    "source_passage": "expressed in E. coli BL21(DE3) cells... Enzymes were purified via Ni-NTA affinity chromatography to >95% purity as verified by SDS-PAGE."
+  },
+  {
+    "id": "SB-S3",
+    "doc_key": "synbio",
+    "document_id": "1ca7628c09e741709b90e4b44928fd66",
+    "category": "supported",
+    "expected_verdict": "SUPPORTED",
+    "claim": "High-performance liquid chromatography showed that CascPET-4M-DS produced 89.2% TPA and 2.2% MHET relative to theoretical monomer yield after 14 hours on amorphous film, with no detectable BHET (<0.1%).",
+    "page": 3,
+    "source_passage": "High-performance liquid chromatography (HPLC) revealed that CascPET-4M-DS produced 89.2% TPA and 2.2% mono(2-hydroxyethyl) terephthalate (MHET) relative to theoretical monomer yield after 14 hours on amorphous film. No bis(2-hydroxyethyl) terephthalate (BHET) remained detectable (<0.1%) at the 14-hour endpoint."
+  },
+  {
+    "id": "SB-S4",
+    "doc_key": "synbio",
+    "document_id": "1ca7628c09e741709b90e4b44928fd66",
+    "category": "supported",
+    "expected_verdict": "SUPPORTED",
+    "claim": "During extended continuous operation at 68°C, CascPET-4M-DS retained 81% of its initial activity after 24 hours and 63% after 48 hours.",
+    "page": 4,
+    "source_passage": "During extended continuous operation at 68°C, CascPET-4M-DS retained 81% of its initial activity after 24 hours and 63% after 48 hours."
+  },
+  {
+    "id": "SB-S5",
+    "doc_key": "synbio",
+    "document_id": "1ca7628c09e741709b90e4b44928fd66",
+    "category": "supported",
+    "expected_verdict": "SUPPORTED",
+    "claim": "Techno-economic modeling for a 50,000 metric tons/year facility estimated CapEx at $64.2 million and annual OpEx at $39.4 million.",
+    "page": 5,
+    "source_passage": "Process simulations modeled a commercial facility processing 50,000 metric tons/year of amorphous post-consumer PET waste. Capital expenditure (CapEx) was estimated at $64.2 million, with annual operating expenditure (OpEx) of $39.4 million."
+  },
+  {
+    "id": "SB-C1",
+    "doc_key": "synbio",
+    "document_id": "1ca7628c09e741709b90e4b44928fd66",
+    "category": "contradicted",
+    "expected_verdict": "CONTRADICTED",
+    "claim": "The bioreactor experiments in this study used mixed municipal waste containing PVC and polypropylene contaminants.",
+    "page": 5,
+    "source_passage": "all bioreactor runs used washed, dye-free PET substrates rather than mixed municipal waste containing PVC or polypropylene contaminants"
+  },
+  {
+    "id": "SB-C2",
+    "doc_key": "synbio",
+    "document_id": "1ca7628c09e741709b90e4b44928fd66",
+    "category": "contradicted",
+    "expected_verdict": "CONTRADICTED",
+    "claim": "At 68°C, CascPET-4M retained higher catalytic activity after 24 hours than CascPET-4M-DS.",
+    "page": 4,
+    "source_passage": "CascPET-4M-DS retained 81% of its initial activity after 24 hours... In contrast, CascPET-4M retained only 38% activity after 24 hours."
+  },
+  {
+    "id": "SB-C3",
+    "doc_key": "synbio",
+    "document_id": "1ca7628c09e741709b90e4b44928fd66",
+    "category": "contradicted",
+    "expected_verdict": "CONTRADICTED",
+    "claim": "High-crystallinity bottle-grade PET (38% crystallinity) achieved over 75% conversion with CascPET-4M-DS without thermal amorphization pretreatment.",
+    "page": 5,
+    "source_passage": "high-crystallinity bottle flakes (38% crystallinity) reached only 42.7% conversion without thermal amorphization pretreatment."
+  },
+  {
+    "id": "SB-C4",
+    "doc_key": "synbio",
+    "document_id": "1ca7628c09e741709b90e4b44928fd66",
+    "category": "contradicted",
+    "expected_verdict": "CONTRADICTED",
+    "claim": "The projected minimum selling price of bio-recycled TPA ($1.18/kg) is lower than the Q1 2026 price of virgin petroleum-derived TPA ($1.04/kg).",
+    "page": 5,
+    "source_passage": "the projected minimum selling price (MSP) of bio-recycled TPA is $1.18/kg, compared to $1.04/kg for virgin petroleum-derived TPA in Q1 2026."
+  },
+  {
+    "id": "SB-C5",
+    "doc_key": "synbio",
+    "document_id": "1ca7628c09e741709b90e4b44928fd66",
+    "category": "contradicted",
+    "expected_verdict": "CONTRADICTED",
+    "claim": "Enzyme reuse beyond 48 hours was experimentally validated across five consecutive bioreactor cycles in this study.",
+    "page": 5,
+    "source_passage": "enzyme reuse beyond 48 hours was not experimentally validated"
+  },
+  {
+    "id": "SB-I1",
+    "doc_key": "synbio",
+    "document_id": "1ca7628c09e741709b90e4b44928fd66",
+    "category": "insufficient_relevant",
+    "expected_verdict": "INSUFFICIENT_EVIDENCE",
+    "claim": "Immobilizing CascPET-4M-DS on magnetic silica nanoparticles increases its half-life at 65°C to over 100 hours.",
+    "page": 4,
+    "source_passage": "Enzyme immobilization on magnetic silica nanoparticles was not tested in this study and remains an avenue for future work."
+  },
+  {
+    "id": "SB-I2",
+    "doc_key": "synbio",
+    "document_id": "1ca7628c09e741709b90e4b44928fd66",
+    "category": "insufficient_relevant",
+    "expected_verdict": "INSUFFICIENT_EVIDENCE",
+    "claim": "Dr. Anika Rao led the techno-economic modeling while Prof. Kenji Takahashi performed all HPLC product selectivity measurements.",
+    "page": 1,
+    "source_passage": "Page 1 lists the four authors and affiliations, without specifying individual author contributions."
+  },
+  {
+    "id": "SB-I3",
+    "doc_key": "synbio",
+    "document_id": "1ca7628c09e741709b90e4b44928fd66",
+    "category": "insufficient_relevant",
+    "expected_verdict": "INSUFFICIENT_EVIDENCE",
+    "claim": "Global annual PET production in 2024 was 85.4 million metric tons.",
+    "page": 1,
+    "source_passage": "Global annual production of polyethylene terephthalate (PET) exceeded 82 million metric tons in 2024"
+  },
+  {
+    "id": "SB-U1",
+    "doc_key": "synbio",
+    "document_id": "1ca7628c09e741709b90e4b44928fd66",
+    "category": "unrelated_absent",
+    "expected_verdict": "INSUFFICIENT_EVIDENCE",
+    "claim": "The crystal structure of CascPET-4M-DS was deposited in the Protein Data Bank under accession code 9XYZ.",
+    "page": null,
+    "source_passage": "Absent from the document."
+  },
+  {
+    "id": "SB-U2",
+    "doc_key": "synbio",
+    "document_id": "1ca7628c09e741709b90e4b44928fd66",
+    "category": "unrelated_absent",
+    "expected_verdict": "INSUFFICIENT_EVIDENCE",
+    "claim": "The 10 L stainless-steel bioreactor vessel was manufactured by Sartorius AG in Göttingen, Germany.",
+    "page": null,
+    "source_passage": "Absent from the document."
+  },
+  {
+    "id": "SB-U3",
+    "doc_key": "synbio",
+    "document_id": "1ca7628c09e741709b90e4b44928fd66",
+    "category": "unrelated_absent",
+    "expected_verdict": "INSUFFICIENT_EVIDENCE",
+    "claim": "All raw sequencing reads for the codon-optimized gene were uploaded to NCBI GenBank.",
+    "page": null,
+    "source_passage": "Absent from the document."
+  },
+  {
+    "id": "SB-N1",
+    "doc_key": "synbio",
+    "document_id": "1ca7628c09e741709b90e4b44928fd66",
+    "category": "numerical_table",
+    "expected_verdict": "SUPPORTED",
+    "claim": "In Table 2, the catalytic efficiency (k_cat / K_m) of CascPET-4M-DS on pNPB at 50°C and pH 8.0 is 25.80 mM^-1 s^-1, which is more than 3.5 times that of wild-type IsPETase (6.81 mM^-1 s^-1).",
+    "page": 4,
+    "source_passage": "Table 2: CascPET-4M-DS k_cat/K_m = 25.80, Wild-Type IsPETase = 6.81 (25.80 / 6.81 = 3.79x > 3.5x)."
+  },
+  {
+    "id": "SB-N2",
+    "doc_key": "synbio",
+    "document_id": "1ca7628c09e741709b90e4b44928fd66",
+    "category": "numerical_table",
+    "expected_verdict": "CONTRADICTED",
+    "claim": "In Table 1, the apparent melting temperature (T_m) of CascPET-4M-DS is 18.0°C higher than that of wild-type IsPETase.",
+    "page": 3,
+    "source_passage": "Table 1: CascPET-4M-DS Tm = 70.4°C, Wild-Type IsPETase = 46.8°C (70.4 - 46.8 = 23.6°C, not 18.0°C)."
+  },
+  {
+    "id": "SB-P1",
+    "doc_key": "synbio",
+    "document_id": "1ca7628c09e741709b90e4b44928fd66",
+    "category": "compound_paraphrased",
+    "expected_verdict": "SUPPORTED",
+    "claim": "CascPET-4M-DS was engineered by introducing a C203/C239 disulfide bridge into the quadruple-mutant CascPET-4M scaffold, raising its melting temperature to 70.4°C.",
+    "page": 6,
+    "source_passage": "Engineering a C203/C239 disulfide bridge into the quadruple-mutant scaffold CascPET-4M yielded CascPET-4M-DS, which increased Tm to 70.4°C"
+  },
+  {
+    "id": "SB-P2",
+    "doc_key": "synbio",
+    "document_id": "1ca7628c09e741709b90e4b44928fd66",
+    "category": "compound_paraphrased",
+    "expected_verdict": "CONTRADICTED",
+    "claim": "The CSTR experiments were run at 68°C and pH 8.0 with an agitation speed of 250 rpm, and CascPET-4M-DS achieved a half-life of 11.2 hours at 65°C.",
+    "page": 3,
+    "source_passage": "Page 2: 68°C, pH 8.0, 250 rpm; Page 3 Table 1: CascPET-4M-DS t1/2 at 65°C is 26.5 ± 1.4 h (11.2 h is CascPET-4M)."
+  }
+]

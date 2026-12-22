@@ -288,7 +288,7 @@ def test_duplicate_and_overlapping_windows() -> None:
         _passage(text, source_id="doc-1", chunk_index=0),
     ]
     svc = _make_service(passages, lambda c, i: _nli_scores(0.92, 0.03, 0.05))
-    res = svc.verify_text("A and B are true.")
+    res = svc.verify_text("Sentence two states beta.")
     atomic = res.claims[0].atomic_claims[0]
     assert atomic.duplicates_collapsed >= 1
     assert atomic.independent_supporting_sources == 1
@@ -317,7 +317,7 @@ def test_empty_retrieval_results() -> None:
 
 def test_nli_provider_failure_raises_not_insufficient() -> None:
     svc = _make_service(
-        [_passage("Some evidence text.")],
+        [_passage("Some claim evidence text.")],
         lambda c, i: _nli_scores(0.9, 0.05, 0.05),
         error=NLIInferenceError("ONNX runtime failure"),
     )
@@ -334,7 +334,7 @@ def test_invalid_or_empty_claim_extraction() -> None:
 
 def test_model_load_failure_sanitizes_local_path() -> None:
     svc = _make_service(
-        [_passage("Evidence text.")],
+        [_passage("A claim evidence text.")],
         lambda c, i: _nli_scores(0.9, 0.05, 0.05),
         error=NLIModelLoadError(
             r"Missing model file at C:\Users\Riddhi\secret\model.onnx"
@@ -350,7 +350,7 @@ def test_model_load_failure_sanitizes_local_path() -> None:
 
 def test_concurrent_verification_requests_bounded_capacity() -> None:
     svc = _make_service(
-        [_passage("Evidence text.")],
+        [_passage("A claim evidence text.")],
         lambda c, i: _nli_scores(0.9, 0.05, 0.05),
         delay_seconds=0.15,
         max_concurrent=1,
@@ -391,7 +391,7 @@ def test_provenance_preservation_end_to_end() -> None:
     expected_windows = build_window_2_windows(parent_ev)
 
     svc = _make_service([p], lambda c, i: _nli_scores(0.93, 0.02, 0.05))
-    res = svc.verify_text("Alpha happened in 2024.")
+    res = svc.verify_text("Beta happened in 2025.")
     items = res.claims[0].atomic_claims[0].evidence_items
     assert len(items) == len(expected_windows) == 2
 
@@ -567,7 +567,7 @@ def test_api_never_discloses_sensitive_exception_details(
 
     # Test NLI error path
     nli_fail_svc = _make_service(
-        [_passage("Some evidence text.")],
+        [_passage("Some claim evidence text.")],
         lambda c, i: _nli_scores(0.9, 0.05, 0.05),
         error=NLIInferenceError(raw_secret_msg),
     )
@@ -639,7 +639,7 @@ def test_retrieval_errors_wrapped_typed_and_mapped(
 
 def test_semaphore_released_after_retrieval_failure() -> None:
     retrieval = FakeRetrievalService(
-        [_passage("Evidence text.")],
+        [_passage("Second claim succeeds in evidence.")],
         error=VectorStoreError("temporary failure"),
     )
     svc = VerificationPipelineService(
@@ -832,3 +832,81 @@ def test_compound_verdicts_summary_multiple_claims_mixed_verdicts() -> None:
         "CONTRADICTED": 1,
         "INSUFFICIENT_EVIDENCE": 1,
     }
+
+
+def test_relevance_gate_retains_contradictory_evidence_for_two_anchor_claims() -> None:
+    svc_growth = _make_service(
+        [_passage("The study reported a decline in growth.")],
+        lambda c, i: _nli_scores(0.04, 0.90, 0.06),
+    )
+    res_growth = svc_growth.verify_text("Growth increased.")
+    assert res_growth.overall_verdict is Verdict.CONTRADICTED
+    atomic_growth = res_growth.claims[0].atomic_claims[0]
+    assert atomic_growth.reason_code is ReasonCode.CONTRADICTED_BY_EVIDENCE
+    assert atomic_growth.relevant_windows == 1
+    assert len(atomic_growth.rejected_evidence) == 0
+
+    svc_summit = _make_service(
+        [_passage("The summit was postponed until December.")],
+        lambda c, i: _nli_scores(0.05, 0.88, 0.07),
+    )
+    res_summit = svc_summit.verify_text("The summit was held in May.")
+    assert res_summit.overall_verdict is Verdict.CONTRADICTED
+    assert res_summit.claims[0].atomic_claims[0].relevant_windows == 1
+
+
+def test_relevance_gate_still_rejects_irrelevant_evidence_conservatively() -> None:
+    nli_calls = 0
+
+    def counting_scorer(claim: str, item: EvidenceItem) -> NLIScores:
+        nonlocal nli_calls
+        nli_calls += 1
+        return _nli_scores(0.95, 0.02, 0.03)
+
+    svc = _make_service(
+        [_passage("Quarterly revenue rose by 12% in Q3.")],
+        counting_scorer,
+    )
+    res = svc.verify_text("The summit was held in May.")
+    assert res.overall_verdict is Verdict.INSUFFICIENT_EVIDENCE
+    atomic = res.claims[0].atomic_claims[0]
+    assert atomic.reason_code is ReasonCode.NO_RELEVANT_EVIDENCE
+    assert atomic.relevant_windows == 0
+    assert len(atomic.rejected_evidence) == 1
+    assert nli_calls == 0
+
+    # 3-anchor claim ("Alpha happened in 2024.") still rejects 1-of-3 match.
+    svc_partial = _make_service(
+        [_passage("Beta happened in 2025. Gamma happened in 2026.")],
+        counting_scorer,
+    )
+    res_partial = svc_partial.verify_text("Alpha happened in 2024.")
+    assert res_partial.overall_verdict is Verdict.INSUFFICIENT_EVIDENCE
+    assert res_partial.claims[0].atomic_claims[0].reason_code is ReasonCode.NO_RELEVANT_EVIDENCE
+    assert nli_calls == 0
+
+
+def test_duplicate_relevant_windows_collapsed_without_duplicate_nli_calls() -> None:
+    nli_calls = 0
+
+    def counting_scorer(claim: str, item: EvidenceItem) -> NLIScores:
+        nonlocal nli_calls
+        nli_calls += 1
+        return _nli_scores(0.92, 0.03, 0.05)
+
+    text = "Alpha happened in 2024. Beta happened in 2025. Gamma happened in 2026."
+    passages = [
+        _passage(text, source_id="doc-1", chunk_index=0),
+        _passage(text, source_id="doc-1", chunk_index=0),
+    ]
+    svc = _make_service(passages, counting_scorer)
+    res = svc.verify_text("Alpha happened in 2024.")
+    atomic = res.claims[0].atomic_claims[0]
+    assert res.overall_verdict is Verdict.SUPPORTED
+    # Each passage produces 2 candidate windows (4 total): 2 relevant (duplicates of win1), 2 rejected (win2).
+    assert atomic.candidate_windows == 4
+    assert atomic.relevant_windows == 2
+    assert len(atomic.rejected_evidence) == 2
+    assert atomic.relevant_windows + len(atomic.rejected_evidence) == atomic.candidate_windows
+    assert atomic.duplicates_collapsed == 1
+    assert nli_calls == 1

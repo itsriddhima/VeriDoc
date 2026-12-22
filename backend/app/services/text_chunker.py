@@ -161,10 +161,29 @@ class TextChunker:
             if end >= length:
                 break
 
-            next_start = max(start + 1, end - self.chunk_overlap)
-            start = next_start
+            start = self._find_next_start(text, start, end)
 
         return passages
+
+    def _find_next_start(self, text: str, start: int, end: int) -> int:
+        """Compute the next chunk start without beginning in the middle of a word."""
+        if end >= len(text):
+            return len(text)
+
+        next_start = max(start + 1, end - self.chunk_overlap)
+        if text[next_start].isspace() or text[next_start - 1].isspace():
+            return next_start
+
+        word_start = next_start
+        while word_start > start + 1 and not text[word_start - 1].isspace():
+            word_start -= 1
+        if text[word_start - 1].isspace():
+            return word_start
+
+        word_end = next_start
+        while word_end < end and not text[word_end].isspace():
+            word_end += 1
+        return word_end
 
     def _find_split_end(
         self,

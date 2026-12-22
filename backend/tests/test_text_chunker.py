@@ -149,3 +149,118 @@ def test_text_chunk_validation_rejects_invalid_fields():
         TextChunk(source_type="web", source_id="s1", chunk_index=-1, text="hi")
     with pytest.raises(ValueError, match="locator"):
         TextChunk(source_type="web", source_id="s1", chunk_index=0, text="hi", locator="bad")  # type: ignore[arg-type]
+
+
+def _assert_chunks_start_at_word_boundaries(text: str, chunks: list[TextChunk]) -> None:
+    """Assert each chunk occurs in order and every subsequent chunk starts on a word boundary."""
+    prev_pos = -1
+    for idx, chunk in enumerate(chunks):
+        pos = text.find(chunk.text, prev_pos + 1)
+        assert pos > prev_pos, f"Chunk {idx} did not advance in source text: {chunk.text!r}"
+        assert not text[pos].isspace()
+        if idx > 0:
+            assert pos > 0 and text[pos - 1].isspace(), (
+                f"Chunk {idx} started mid-word at index {pos}: {text[max(0, pos - 5):pos + 10]!r}"
+            )
+        prev_pos = pos
+
+
+def test_subsequent_chunks_never_start_mid_word_and_preserve_overlap():
+    """Subsequent chunks snap to word boundaries while preserving overlap."""
+    text = (
+        "Alpha documentation explains configuration parameters carefully. "
+        "Beta documentation explains verification procedures thoroughly."
+    )
+    chunker = TextChunker(chunk_size=55, chunk_overlap=15)
+
+    chunks = chunker.chunk_text(source_type="text", source_id="doc-words", text=text)
+
+    assert len(chunks) >= 3
+    _assert_chunks_start_at_word_boundaries(text, chunks)
+
+    for prev_chunk, next_chunk in zip(chunks, chunks[1:]):
+        assert set(prev_chunk.text.split()) & set(next_chunk.text.split())
+
+
+def test_short_document_retains_single_chunk_behavior():
+    """Short documents fitting within chunk_size produce a single unchanged chunk."""
+    text = "  Short policy note.  "
+    chunker = TextChunker(chunk_size=100, chunk_overlap=20)
+
+    chunks = chunker.chunk_text(source_type="text", source_id="short-1", text=text)
+
+    assert len(chunks) == 1
+    assert chunks[0].chunk_index == 0
+    assert chunks[0].text == "Short policy note."
+
+
+def test_northstar_working_hours_regression():
+    """Regression: overlap boundary inside 'working' must not start chunk with 'rking'/'king'."""
+    text = (
+        "Northstar Tech standard working hours are 9:00 AM to 6:00 PM "
+        "Monday through Friday for all full-time staff."
+    )
+    # First chunk ends after 'hours ' (index 38); 38 - 10 = 28 lands inside 'working' (24..31).
+    chunker = TextChunker(chunk_size=40, chunk_overlap=10)
+
+    chunks = chunker.chunk_pages(
+        document_id="northstar-handbook",
+        pages=[ExtractedPage(page_number=1, text=text)],
+    )
+
+    assert len(chunks) >= 3
+    assert chunks[1].text.startswith("working hours")
+    _assert_chunks_start_at_word_boundaries(text, chunks)
+    for prev_chunk, next_chunk in zip(chunks, chunks[1:]):
+        assert set(prev_chunk.text.split()) & set(next_chunk.text.split())
+
+
+def test_find_next_start_index_safety_and_assumptions():
+    """Protect _find_next_start index bounds for minimal chunks and end-of-text boundaries."""
+    minimal_chunker = TextChunker(chunk_size=1, chunk_overlap=0)
+    assert [c.text for c in minimal_chunker.chunk_text("text", "min-1", "a")] == ["a"]
+    assert [c.text for c in minimal_chunker.chunk_text("text", "min-2", "ab")] == ["a", "b"]
+    assert [c.text for c in minimal_chunker.chunk_text("text", "min-3", "a b")] == ["a", "b"]
+
+    chunker = TextChunker(chunk_size=10, chunk_overlap=3)
+    # Direct boundary calls: end == len(text) must not index past the string.
+    assert chunker._find_next_start("hello", start=0, end=5) == 5
+    # When next_start == len(text) - 1 (last char), indexing text[next_start] stays in bounds.
+    assert TextChunker(chunk_size=10, chunk_overlap=0)._find_next_start("abcd", start=0, end=3) == 3
+    assert chunker._find_next_start("ab c", start=2, end=3) == 3
+    # When overlap would step back to start, next_start clamps to start + 1 and advances.
+    assert chunker._find_next_start("abcdefg", start=0, end=2) == 2
+
+
+def test_unbroken_long_token_advances_cleanly():
+    """A token longer than chunk_size terminates cleanly without stalling."""
+    text = "superlongunbrokentokenwithoutanywhitespace " + "tail words here"
+    chunker = TextChunker(chunk_size=20, chunk_overlap=5)
+
+    chunks = chunker.chunk_text(source_type="text", source_id="long-tok", text=text)
+
+    assert len(chunks) >= 2
+    assert chunks[-1].text.endswith("tail words here")
+
+
+def test_unbroken_token_falls_back_to_no_overlap_with_forward_progress():
+    """An unbroken token longer than chunk_size falls back to zero-overlap forward progress."""
+    token = "abcdefghijklmnopqrstuvwxyz0123456789"
+    text = f"{token} end"
+    chunker = TextChunker(chunk_size=12, chunk_overlap=4)
+
+    chunks = chunker.chunk_text(source_type="text", source_id="no-overlap-tok", text=text)
+
+    assert [c.text for c in chunks] == [
+        "abcdefghijkl",
+        "mnopqrstuvwx",
+        "yz0123456789",
+        "end",
+    ]
+    # Verify zero overlap and strict forward progress across the unbroken token slices.
+    prev_end = 0
+    for chunk in chunks[:3]:
+        pos = text.find(chunk.text, prev_end)
+        assert pos == prev_end
+        prev_end = pos + len(chunk.text)
+    assert prev_end == len(token)

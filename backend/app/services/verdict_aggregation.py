@@ -36,7 +36,7 @@ overlap detection uses sentence indices within one chunk only, and distinct
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 import math
@@ -75,6 +75,16 @@ class ReasonCode(StrEnum):
     WEAK_CONTRADICTION_ONLY = "WEAK_CONTRADICTION_ONLY"
     INSUFFICIENT_SUPPORTING_SOURCES = "INSUFFICIENT_SUPPORTING_SOURCES"
     NEUTRAL_ONLY = "NEUTRAL_ONLY"
+    # Retrieval returned candidates but every one was rejected by the claim
+    # relevance gate. Distinct from NO_EVIDENCE (nothing retrieved) and from
+    # execution errors (which raise and never become verdicts).
+    NO_RELEVANT_EVIDENCE = "NO_RELEVANT_EVIDENCE"
+    # Entailment was predicted but withheld by a deterministic guard (ungrounded
+    # numbers or negation mismatch), so it cannot support the claim.
+    ENTAILMENT_NOT_TRUSTED = "ENTAILMENT_NOT_TRUSTED"
+    # Deterministic arithmetic over quantities grounded in the evidence.
+    ARITHMETIC_SUPPORT = "ARITHMETIC_SUPPORT"
+    ARITHMETIC_CONTRADICTION = "ARITHMETIC_CONTRADICTION"
 
 
 class ConflictScope(StrEnum):
@@ -199,6 +209,16 @@ class WindowStance:
     model_id: str
     model_revision: str
     duplicate_window_ids: tuple[str, ...] = ()
+    # Set when a deterministic guard withheld trust in a predicted entailment.
+    # A vetoed window is treated as non-informative (neutral) for the verdict
+    # but keeps its raw NLI label for provenance.
+    entailment_withheld_reason: str | None = None
+
+    @property
+    def effective_label(self) -> NLILabel:
+        if self.entailment_withheld_reason is not None:
+            return NLILabel.NEUTRAL
+        return self.label
 
 
 @dataclass(frozen=True)
@@ -421,8 +441,13 @@ def aggregate_claim_verdict(
     *,
     provider_errors: Sequence[BaseException] = (),
     policy: AggregationPolicy | None = None,
+    untrusted_entailment_windows: Mapping[str, str] | None = None,
 ) -> ClaimAggregationOutcome:
     """Aggregate window-level NLI observations into one claim-level outcome.
+
+    ``untrusted_entailment_windows`` maps window ids to the reason a
+    deterministic guard withheld trust in an ``entailment`` prediction; those
+    windows can neither support the claim nor create a conflict.
 
     Raises ``AggregationExecutionError`` if ``provider_errors`` is non-empty and
     ``AggregationInputError`` for malformed input. Deterministic and
@@ -464,6 +489,7 @@ def aggregate_claim_verdict(
             return prob >= policy.effective_contradiction_threshold
         return prob >= policy.min_decisive_probability
 
+    withheld = dict(untrusted_entailment_windows or {})
     unique, collapsed = _collapse_duplicates(valid)
     stances = tuple(
         WindowStance(
@@ -475,7 +501,11 @@ def aggregate_claim_verdict(
             sentence_indices=o.sentence_indices,
             label=o.nli_result.predicted_label,
             label_probability=_label_probability(o.nli_result),
-            decisive=_is_decisive(
+            decisive=(
+                withheld.get(o.window_id) is None
+                or o.nli_result.predicted_label is not NLILabel.ENTAILMENT
+            )
+            and _is_decisive(
                 o.nli_result.predicted_label,
                 _label_probability(o.nli_result),
             ),
@@ -483,26 +513,46 @@ def aggregate_claim_verdict(
             model_id=o.nli_result.model_id,
             model_revision=o.nli_result.model_revision,
             duplicate_window_ids=dups,
+            entailment_withheld_reason=(
+                withheld.get(o.window_id)
+                if o.nli_result.predicted_label is NLILabel.ENTAILMENT
+                else None
+            ),
         )
         for o, dups in unique
     )
     groups = _overlap_groups(stances)
-    entail = [s for s in stances if s.label is NLILabel.ENTAILMENT]
-    contra = [s for s in stances if s.label is NLILabel.CONTRADICTION]
+    entail = [s for s in stances if s.effective_label is NLILabel.ENTAILMENT]
+    contra = [s for s in stances if s.effective_label is NLILabel.CONTRADICTION]
+    withheld_stances = [s for s in stances if s.entailment_withheld_reason is not None]
     sources = _summarize_sources(stances, groups)
     conflicts = _conflicts(entail, contra, groups)
     has_disagreement = bool(conflicts)
 
-    if policy.min_conflict_probability is None:
-        blocking_conflict = has_disagreement
-    else:
-        conflict_e = [s for s in entail if s.label_probability >= policy.min_conflict_probability]
-        conflict_c = [s for s in contra if s.label_probability >= policy.min_conflict_probability]
-        blocking_conflict = bool(conflict_e and conflict_c)
-
     strong_e = [s for s in entail if s.decisive]
     strong_c = [s for s in contra if s.decisive]
     support_sources = {(s.source_type, s.source_id) for s in strong_e}
+
+    if policy.min_conflict_probability is None:
+        blocking_conflict = has_disagreement
+    elif strong_e and strong_c:
+        # Genuine decisive opposing evidence always triggers conflict handling,
+        # even if min_conflict_probability were set above a decisive threshold.
+        blocking_conflict = True
+    elif strong_e or strong_c:
+        # Non-decisive opposing signals must not overturn decisive evidence.
+        # They are preserved in has_disagreement, conflicts, and stances.
+        blocking_conflict = False
+    else:
+        # Neither side is decisive: keep blocking conflict detection when both
+        # sides reach min_conflict_probability.
+        conflict_e = [
+            s for s in entail if s.label_probability >= policy.min_conflict_probability
+        ]
+        conflict_c = [
+            s for s in contra if s.label_probability >= policy.min_conflict_probability
+        ]
+        blocking_conflict = bool(conflict_e and conflict_c)
 
     if blocking_conflict:
         verdict, code = Verdict.INSUFFICIENT_EVIDENCE, ReasonCode.CONFLICTING_EVIDENCE
@@ -511,12 +561,11 @@ def aggregate_claim_verdict(
             "Entailing and contradicting evidence both exist; the conflict is "
             "unresolved, so no verdict is issued."
         )
-    elif entail and not contra:
+    elif strong_e:
+        # Any opposing contradiction here is non-decisive; preserve it via
+        # has_disagreement/conflicts without downgrading a decisive entailment.
         decisive = tuple(strong_e)
-        if not strong_e:
-            verdict, code = Verdict.INSUFFICIENT_EVIDENCE, ReasonCode.WEAK_ENTAILMENT_ONLY
-            reason = "Entailment was predicted only below the decisive probability."
-        elif len(support_sources) < policy.min_supporting_sources:
+        if len(support_sources) < policy.min_supporting_sources:
             verdict, code = (
                 Verdict.INSUFFICIENT_EVIDENCE,
                 ReasonCode.INSUFFICIENT_SUPPORTING_SOURCES,
@@ -527,26 +576,52 @@ def aggregate_claim_verdict(
             )
         else:
             verdict, code = Verdict.SUPPORTED, ReasonCode.SUPPORTED_BY_ENTAILMENT
-            reason = (
-                f"Entailment from {len(support_sources)} independent source(s) "
-                "with no contradicting evidence in the selected evidence."
-            )
-    elif contra and not entail:
+            if has_disagreement:
+                reason = (
+                    f"Entailment from {len(support_sources)} independent source(s); "
+                    "non-decisive contradicting evidence was preserved as disagreement."
+                )
+            else:
+                reason = (
+                    f"Entailment from {len(support_sources)} independent source(s) "
+                    "with no contradicting evidence in the selected evidence."
+                )
+    elif strong_c:
+        # Any opposing entailment here is non-decisive; preserve it via
+        # has_disagreement/conflicts without downgrading a decisive contradiction.
         decisive = tuple(strong_c)
-        if strong_c:
-            verdict, code = Verdict.CONTRADICTED, ReasonCode.CONTRADICTED_BY_EVIDENCE
-            reason = "Contradiction in the selected evidence with no entailing evidence."
+        verdict, code = Verdict.CONTRADICTED, ReasonCode.CONTRADICTED_BY_EVIDENCE
+        if has_disagreement:
+            reason = (
+                "Decisive contradiction in the selected evidence; "
+                "non-decisive entailing evidence was preserved as disagreement."
+            )
         else:
-            verdict, code = Verdict.INSUFFICIENT_EVIDENCE, ReasonCode.WEAK_CONTRADICTION_ONLY
-            reason = "Contradiction was predicted only below the decisive probability."
+            reason = "Contradiction in the selected evidence with no entailing evidence."
     elif has_disagreement:
-        # Disagreement exists below the blocking conflict threshold:
-        # do NOT silently discard weak contradictory observations.
+        # Disagreement exists below the blocking conflict threshold and neither
+        # side is decisive: do NOT silently discard weak contradictory observations.
         verdict, code = Verdict.INSUFFICIENT_EVIDENCE, ReasonCode.CONFLICTING_EVIDENCE
         decisive = tuple(entail + contra)
         reason = (
             "Evidence disagreement was observed below the blocking conflict "
             "threshold; weak contradictory observations are preserved."
+        )
+    elif entail and not contra:
+        decisive = ()
+        verdict, code = Verdict.INSUFFICIENT_EVIDENCE, ReasonCode.WEAK_ENTAILMENT_ONLY
+        reason = "Entailment was predicted only below the decisive probability."
+    elif contra and not entail:
+        decisive = ()
+        verdict, code = Verdict.INSUFFICIENT_EVIDENCE, ReasonCode.WEAK_CONTRADICTION_ONLY
+        reason = "Contradiction was predicted only below the decisive probability."
+    elif withheld_stances:
+        verdict, code = Verdict.INSUFFICIENT_EVIDENCE, ReasonCode.ENTAILMENT_NOT_TRUSTED
+        decisive = ()
+        reason = (
+            "Entailment was predicted but withheld by a deterministic guard "
+            f"({withheld_stances[0].entailment_withheld_reason}); "
+            "no trusted support remains."
         )
     else:
         verdict, code = Verdict.INSUFFICIENT_EVIDENCE, ReasonCode.NEUTRAL_ONLY
@@ -588,13 +663,17 @@ def _summarize_sources(
                     1 for g in groups if (g.source_type, g.source_id) == (stype, sid)
                 ),
                 entailment_windows=tuple(
-                    s.window_id for s in items if s.label is NLILabel.ENTAILMENT
+                    s.window_id
+                    for s in items
+                    if s.effective_label is NLILabel.ENTAILMENT
                 ),
                 contradiction_windows=tuple(
-                    s.window_id for s in items if s.label is NLILabel.CONTRADICTION
+                    s.window_id
+                    for s in items
+                    if s.effective_label is NLILabel.CONTRADICTION
                 ),
                 neutral_windows=tuple(
-                    s.window_id for s in items if s.label is NLILabel.NEUTRAL
+                    s.window_id for s in items if s.effective_label is NLILabel.NEUTRAL
                 ),
             )
         )

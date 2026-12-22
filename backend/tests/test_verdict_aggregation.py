@@ -23,6 +23,7 @@ from app.services.verdict_aggregation import (
     ReasonCode,
     WindowNLIObservation,
     aggregate_claim_verdict,
+    experimental_m16_aggregation_policy,
     to_claim_verification_result,
 )
 
@@ -399,3 +400,330 @@ def test_mapping_empty_outcome_is_valid():
     result = to_claim_verification_result(verdict(), [])
     assert result.verdict is Verdict.INSUFFICIENT_EVIDENCE
     assert result.evidence == ()
+
+
+# --- min_conflict_probability & disagreement preservation ----------------
+
+
+def _custom_obs(
+    label: NLILabel,
+    scores: NLIScores,
+    *,
+    source: str = "doc-a",
+    chunk: int = 0,
+    sents: tuple[int, ...] = (0, 1),
+    window_id: str | None = None,
+) -> WindowNLIObservation:
+    window_id = window_id or f"win-{source}-{chunk}-{'_'.join(map(str, sents))}-{label.value}"
+    text = f"{source} chunk {chunk} sentences {sents} ({label.value})."
+    passage = RetrievedPassage(
+        text=text,
+        source_type="pdf",
+        source_id=source,
+        chunk_index=chunk,
+        score=0.5,
+        locator_type="evidence_window",
+        locator={"window_id": window_id},
+    )
+    item = EvidenceItem.from_retrieved_passage(passage)
+    result = NLIResult(
+        evidence_id=item.evidence_id,
+        scores=scores,
+        predicted_label=label,
+        model_id="m",
+        model_revision="r",
+    )
+    return WindowNLIObservation(
+        window_id=window_id,
+        parent_evidence_id=f"parent-{source}-{chunk}",
+        source_type="pdf",
+        source_id=source,
+        chunk_index=chunk,
+        sentence_indices=sents,
+        text=text,
+        nli_result=result,
+        evidence=item,
+    )
+
+
+def test_strong_entailment_with_subthreshold_contradiction_remains_supported():
+    policy = experimental_m16_aggregation_policy()
+    strong_e = _custom_obs(
+        NLILabel.ENTAILMENT,
+        NLIScores(entailment=0.90, contradiction=0.05, neutral=0.05),
+        source="doc-a",
+    )
+    weak_c = _custom_obs(
+        NLILabel.CONTRADICTION,
+        NLIScores(entailment=0.20, contradiction=0.45, neutral=0.35),
+        source="doc-b",
+    )
+    out = verdict(strong_e, weak_c, policy=policy)
+    assert out.verdict is Verdict.SUPPORTED
+    assert out.reason_code is ReasonCode.SUPPORTED_BY_ENTAILMENT
+    assert out.has_conflict is False
+    assert out.has_disagreement is True
+    assert len(out.conflicts) == 1
+    assert out.conflicts[0].scope is ConflictScope.CROSS_SOURCE
+    assert [s.window_id for s in out.decisive_windows] == [strong_e.window_id]
+
+
+def test_strong_contradiction_with_subthreshold_entailment_remains_contradicted():
+    policy = experimental_m16_aggregation_policy()
+    strong_c = _custom_obs(
+        NLILabel.CONTRADICTION,
+        NLIScores(entailment=0.05, contradiction=0.88, neutral=0.07),
+        source="doc-a",
+    )
+    weak_e = _custom_obs(
+        NLILabel.ENTAILMENT,
+        NLIScores(entailment=0.45, contradiction=0.20, neutral=0.35),
+        source="doc-b",
+    )
+    out = verdict(strong_c, weak_e, policy=policy)
+    assert out.verdict is Verdict.CONTRADICTED
+    assert out.reason_code is ReasonCode.CONTRADICTED_BY_EVIDENCE
+    assert out.has_conflict is False
+    assert out.has_disagreement is True
+    assert len(out.conflicts) == 1
+    assert [s.window_id for s in out.decisive_windows] == [strong_c.window_id]
+
+
+def test_decisive_opposing_signals_produce_conflicting_evidence():
+    policy = experimental_m16_aggregation_policy()
+    strong_e = _custom_obs(
+        NLILabel.ENTAILMENT,
+        NLIScores(entailment=0.90, contradiction=0.05, neutral=0.05),
+        source="doc-a",
+    )
+    strong_c = _custom_obs(
+        NLILabel.CONTRADICTION,
+        NLIScores(entailment=0.05, contradiction=0.85, neutral=0.10),
+        source="doc-b",
+    )
+    out = verdict(strong_e, strong_c, policy=policy)
+    assert out.verdict is Verdict.INSUFFICIENT_EVIDENCE
+    assert out.reason_code is ReasonCode.CONFLICTING_EVIDENCE
+    assert out.has_conflict is True
+    assert out.has_disagreement is True
+
+    # Even if min_conflict_probability is higher than decisive thresholds,
+    # decisive opposing signals must still conflict.
+    high_conflict_policy = AggregationPolicy(
+        min_entailment_probability=0.80,
+        min_contradiction_probability=0.75,
+        min_conflict_probability=0.95,
+    )
+    out_high = verdict(strong_e, strong_c, policy=high_conflict_policy)
+    assert out_high.verdict is Verdict.INSUFFICIENT_EVIDENCE
+    assert out_high.reason_code is ReasonCode.CONFLICTING_EVIDENCE
+    assert out_high.has_conflict is True
+
+
+def test_no_conflict_threshold_preserves_legacy_blocking_behavior():
+    legacy_policy = AggregationPolicy(min_conflict_probability=None)
+    out = verdict(obs("e", source="a"), obs("wc", source="b"), policy=legacy_policy)
+    assert out.verdict is Verdict.INSUFFICIENT_EVIDENCE
+    assert out.reason_code is ReasonCode.CONFLICTING_EVIDENCE
+    assert out.has_conflict is True
+    assert out.has_disagreement is True
+
+
+def test_overlap_group_with_subthreshold_and_blocking_opposing_signals():
+    policy = experimental_m16_aggregation_policy()
+    strong_e = _custom_obs(
+        NLILabel.ENTAILMENT,
+        NLIScores(entailment=0.90, contradiction=0.05, neutral=0.05),
+        source="doc-a",
+        chunk=0,
+        sents=(0, 1),
+    )
+    weak_c = _custom_obs(
+        NLILabel.CONTRADICTION,
+        NLIScores(entailment=0.20, contradiction=0.45, neutral=0.35),
+        source="doc-a",
+        chunk=0,
+        sents=(1, 2),
+    )
+    out_weak = verdict(strong_e, weak_c, policy=policy)
+    assert len(out_weak.overlap_groups) == 1
+    assert out_weak.verdict is Verdict.SUPPORTED
+    assert out_weak.reason_code is ReasonCode.SUPPORTED_BY_ENTAILMENT
+    assert out_weak.has_conflict is False
+    assert out_weak.has_disagreement is True
+    assert out_weak.conflicts[0].scope is ConflictScope.WITHIN_OVERLAP_GROUP
+
+    nondecisive_c = _custom_obs(
+        NLILabel.CONTRADICTION,
+        NLIScores(entailment=0.10, contradiction=0.65, neutral=0.25),
+        source="doc-a",
+        chunk=0,
+        sents=(1, 2),
+    )
+    out_nondecisive = verdict(strong_e, nondecisive_c, policy=policy)
+    assert len(out_nondecisive.overlap_groups) == 1
+    assert out_nondecisive.verdict is Verdict.SUPPORTED
+    assert out_nondecisive.reason_code is ReasonCode.SUPPORTED_BY_ENTAILMENT
+    assert out_nondecisive.has_conflict is False
+    assert out_nondecisive.has_disagreement is True
+    assert out_nondecisive.conflicts[0].scope is ConflictScope.WITHIN_OVERLAP_GROUP
+    assert [s.window_id for s in out_nondecisive.decisive_windows] == [strong_e.window_id]
+
+    decisive_c = _custom_obs(
+        NLILabel.CONTRADICTION,
+        NLIScores(entailment=0.05, contradiction=0.80, neutral=0.15),
+        source="doc-a",
+        chunk=0,
+        sents=(1, 2),
+    )
+    out_blocking = verdict(strong_e, decisive_c, policy=policy)
+    assert len(out_blocking.overlap_groups) == 1
+    assert out_blocking.verdict is Verdict.INSUFFICIENT_EVIDENCE
+    assert out_blocking.reason_code is ReasonCode.CONFLICTING_EVIDENCE
+    assert out_blocking.has_conflict is True
+    assert out_blocking.has_disagreement is True
+    assert out_blocking.conflicts[0].scope is ConflictScope.WITHIN_OVERLAP_GROUP
+
+
+def test_northstar_regression_decisive_entailment_beats_nondecisive_contradictions():
+    policy = experimental_m16_aggregation_policy()
+    e1 = _custom_obs(
+        NLILabel.ENTAILMENT,
+        NLIScores(entailment=0.8948, contradiction=0.0526, neutral=0.0526),
+        source="northstar",
+        chunk=4,
+        sents=(2, 3),
+        window_id="w-e1",
+    )
+    e2 = _custom_obs(
+        NLILabel.ENTAILMENT,
+        NLIScores(entailment=0.8401, contradiction=0.0799, neutral=0.0800),
+        source="northstar",
+        chunk=5,
+        sents=(0, 1),
+        window_id="w-e2",
+    )
+    c1 = _custom_obs(
+        NLILabel.CONTRADICTION,
+        NLIScores(entailment=0.0500, contradiction=0.6222, neutral=0.3278),
+        source="northstar",
+        chunk=8,
+        sents=(0, 1),
+        window_id="w-c1",
+    )
+    c2 = _custom_obs(
+        NLILabel.CONTRADICTION,
+        NLIScores(entailment=0.0400, contradiction=0.7147, neutral=0.2453),
+        source="northstar",
+        chunk=8,
+        sents=(1, 2),
+        window_id="w-c2",
+    )
+    out = verdict(e1, e2, c1, c2, policy=policy)
+    assert out.verdict is Verdict.SUPPORTED
+    assert out.reason_code is ReasonCode.SUPPORTED_BY_ENTAILMENT
+    assert out.has_conflict is False
+    assert out.has_disagreement is True
+    assert len(out.stances) == 4
+    assert {s.window_id for s in out.decisive_windows} == {"w-e1", "w-e2"}
+    assert out.conflicts
+    assert set(out.conflicts[0].contradiction_windows) == {"w-c1", "w-c2"}
+
+
+def test_decisive_contradiction_beats_nondecisive_entailments():
+    policy = experimental_m16_aggregation_policy()
+    c1 = _custom_obs(
+        NLILabel.CONTRADICTION,
+        NLIScores(entailment=0.04, contradiction=0.88, neutral=0.08),
+        source="doc-a",
+        chunk=0,
+        sents=(0, 1),
+        window_id="w-c1",
+    )
+    e1 = _custom_obs(
+        NLILabel.ENTAILMENT,
+        NLIScores(entailment=0.65, contradiction=0.10, neutral=0.25),
+        source="doc-b",
+        chunk=0,
+        sents=(0, 1),
+        window_id="w-e1",
+    )
+    e2 = _custom_obs(
+        NLILabel.ENTAILMENT,
+        NLIScores(entailment=0.74, contradiction=0.10, neutral=0.16),
+        source="doc-b",
+        chunk=1,
+        sents=(0, 1),
+        window_id="w-e2",
+    )
+    out = verdict(c1, e1, e2, policy=policy)
+    assert out.verdict is Verdict.CONTRADICTED
+    assert out.reason_code is ReasonCode.CONTRADICTED_BY_EVIDENCE
+    assert out.has_conflict is False
+    assert out.has_disagreement is True
+    assert len(out.stances) == 3
+    assert [s.window_id for s in out.decisive_windows] == ["w-c1"]
+
+
+def test_multiple_weak_opposing_signals_without_decisive_side():
+    policy = experimental_m16_aggregation_policy()
+    # Both sides >= min_conflict_probability (0.60) but neither decisive -> blocking conflict.
+    e1 = _custom_obs(
+        NLILabel.ENTAILMENT,
+        NLIScores(entailment=0.66, contradiction=0.14, neutral=0.20),
+        source="doc-a",
+        window_id="w-e1",
+    )
+    c1 = _custom_obs(
+        NLILabel.CONTRADICTION,
+        NLIScores(entailment=0.12, contradiction=0.64, neutral=0.24),
+        source="doc-b",
+        window_id="w-c1",
+    )
+    out_above = verdict(e1, c1, policy=policy)
+    assert out_above.verdict is Verdict.INSUFFICIENT_EVIDENCE
+    assert out_above.reason_code is ReasonCode.CONFLICTING_EVIDENCE
+    assert out_above.has_conflict is True
+    assert out_above.has_disagreement is True
+
+    # Both sides below min_conflict_probability (0.60) -> non-blocking disagreement.
+    e2 = _custom_obs(
+        NLILabel.ENTAILMENT,
+        NLIScores(entailment=0.55, contradiction=0.20, neutral=0.25),
+        source="doc-a",
+        window_id="w-e2",
+    )
+    c2 = _custom_obs(
+        NLILabel.CONTRADICTION,
+        NLIScores(entailment=0.20, contradiction=0.55, neutral=0.25),
+        source="doc-b",
+        window_id="w-c2",
+    )
+    out_below = verdict(e2, c2, policy=policy)
+    assert out_below.verdict is Verdict.INSUFFICIENT_EVIDENCE
+    assert out_below.reason_code is ReasonCode.CONFLICTING_EVIDENCE
+    assert out_below.has_conflict is False
+    assert out_below.has_disagreement is True
+
+
+def test_unset_policy_thresholds_preserve_legacy_conflict_behavior():
+    policy = AggregationPolicy(
+        min_entailment_probability=None,
+        min_contradiction_probability=None,
+        min_conflict_probability=None,
+    )
+    strong_e = _custom_obs(
+        NLILabel.ENTAILMENT,
+        NLIScores(entailment=0.89, contradiction=0.05, neutral=0.06),
+        source="doc-a",
+    )
+    weak_c = _custom_obs(
+        NLILabel.CONTRADICTION,
+        NLIScores(entailment=0.10, contradiction=0.62, neutral=0.28),
+        source="doc-b",
+    )
+    out = verdict(strong_e, weak_c, policy=policy)
+    assert out.verdict is Verdict.INSUFFICIENT_EVIDENCE
+    assert out.reason_code is ReasonCode.CONFLICTING_EVIDENCE
+    assert out.has_conflict is True
+    assert out.has_disagreement is True

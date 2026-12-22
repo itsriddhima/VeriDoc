@@ -22,29 +22,44 @@ Architectural invariants:
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
+import dataclasses
 import logging
 import re
 import threading
 import time
 from typing import Literal
 
-from app.schemas.verification import EvidenceItem, Verdict
+from app.schemas.verification import EvidenceItem, NLILabel, Verdict
 from app.schemas.verification_pipeline import (
     AtomicClaimVerificationReport,
     CompoundClaimVerificationReport,
     ConflictSummary,
+    DeterministicFindingRecord,
     EvidenceProvenanceRecord,
     OverlapGroupSummary,
     PolicyThresholdSummary,
+    RejectedEvidenceRecord,
+    RelevanceRecord,
     SourceStanceSummary,
     StageLatencyMs,
     VerificationPipelineResponse,
 )
-from app.services.claim_decomposer import decompose_sentence
+from app.services.claim_decomposer import analyze_sentence
+from app.services.claim_reasoning import (
+    ArithmeticFinding,
+    entailment_guard,
+    evaluate_arithmetic_claim,
+)
+from app.services.claim_relevance import (
+    ClaimRelevanceError,
+    WindowRelevance,
+    assess_windows,
+)
 from app.services.claim_extraction import ClaimExtractionService
 from app.services.embedding_provider import EmbeddingProviderError
 from app.services.evidence_retrieval import EvidenceRetrievalService
 from app.services.evidence_windowing import EvidenceWindow, build_window_2_windows
+from app.services.identifiers import canonical_uuid, canonical_uuid_or_none
 from app.services.nli_provider import (
     NLIModelLoadError,
     NLIProvider,
@@ -55,6 +70,7 @@ from app.services.vector_store import VectorStoreError
 from app.services.verdict_aggregation import (
     AggregationPolicy,
     ClaimAggregationOutcome,
+    ReasonCode,
     WindowNLIObservation,
     aggregate_claim_verdict,
     experimental_m16_aggregation_policy,
@@ -64,23 +80,20 @@ from app.services.verdict_aggregation import (
 
 logger = logging.getLogger(__name__)
 
-_POTENTIAL_COMPOUND_CUE = re.compile(
-    r"\b(?:and|but|while|whereas|although|though|because|however|yet)\b",
-    re.IGNORECASE,
-)
-
-_DECOMPOSITION_LIMITATION_MSG = (
-    "Existing deterministic claim decomposer cannot guarantee full atomic "
-    "decomposition for this compound sentence; treating output conservatively."
-)
-
-
 class VerificationPipelineError(Exception):
     """Base exception for verification pipeline failures."""
 
 
 class ClaimExtractionFailureError(VerificationPipelineError):
     """Raised when claim extraction/decomposition returns invalid or empty output."""
+
+
+class InvalidVerificationScopeError(VerificationPipelineError):
+    """Raised when a document/source scope identifier is malformed."""
+
+
+class PipelineRelevanceError(VerificationPipelineError):
+    """Raised when claim relevance cannot be computed (an execution error, never a verdict)."""
 
 
 class PipelineCapacityError(VerificationPipelineError):
@@ -124,6 +137,42 @@ def resolve_policy_profile(profile_name: str) -> AggregationPolicy:
     if profile_name == "legacy":
         return legacy_aggregation_policy()
     raise ValueError(f"Unknown policy profile: {profile_name!r}")
+
+
+def _resolve_scope(
+    source_type: str | None,
+    source_id: str | None,
+    document_id: str | None,
+) -> tuple[str | None, str | None, str | None, str | None]:
+    """Canonicalise document/source identifiers; return the PDF isolation id.
+
+    Returns ``(source_type, source_id, document_id, isolation_id)`` where
+    ``isolation_id`` is the canonical PDF document id every retrieved passage
+    must belong to (``None`` when the request is not document-scoped).
+    """
+    if document_id is not None:
+        try:
+            document_id = canonical_uuid(document_id)
+        except ValueError as exc:
+            raise InvalidVerificationScopeError("document_id must be a valid UUID.") from exc
+        if source_type not in (None, "pdf"):
+            raise InvalidVerificationScopeError(
+                "document_id can only be combined with source_type='pdf'."
+            )
+        if source_id is not None:
+            canonical_source = canonical_uuid_or_none(source_id)
+            if (canonical_source or source_id) != document_id:
+                raise InvalidVerificationScopeError(
+                    "document_id and source_id refer to different sources."
+                )
+            source_id = document_id
+        return source_type, source_id, document_id, document_id
+    if source_type == "pdf" and source_id is not None:
+        canonical_source = canonical_uuid_or_none(source_id)
+        if canonical_source is not None:
+            return source_type, canonical_source, None, canonical_source
+        return source_type, source_id, None, source_id
+    return source_type, source_id, None, None
 
 
 def _summarize_verdicts(verdicts: Sequence[Verdict]) -> dict[str, int]:
@@ -181,6 +230,68 @@ def _rollup_verdict(
     return (
         Verdict.INSUFFICIENT_EVIDENCE,
         "At least one required atomic claim lacks sufficient evidence or has unresolved conflict.",
+    )
+
+
+def _relevance_record(rel: WindowRelevance | None) -> RelevanceRecord | None:
+    if rel is None:
+        return None
+    return RelevanceRecord(
+        reason_code=rel.reason.value,
+        coverage=rel.coverage,
+        matched_terms=list(rel.matched_terms),
+        missing_terms=list(rel.missing_terms),
+        dropped_sentence_indices=list(rel.dropped_sentence_indices),
+        page_furniture_removed=rel.page_furniture_removed,
+    )
+
+
+def _combine_with_arithmetic(
+    outcome: ClaimAggregationOutcome,
+    finding: ArithmeticFinding,
+) -> tuple[ClaimAggregationOutcome, str]:
+    """Merge a deterministic arithmetic finding with the NLI-based outcome.
+
+    Arithmetic is authoritative about *the computation* but not about whether
+    the evidence says something different, so a decisive NLI result in the
+    opposite direction produces an unresolved conflict (abstention) rather than
+    a silent override. Existing conflicts are never overwritten.
+    """
+    if outcome.reason_code is ReasonCode.CONFLICTING_EVIDENCE:
+        return outcome, "ignored_existing_conflict"
+    opposite = (
+        Verdict.CONTRADICTED if finding.verdict is Verdict.SUPPORTED else Verdict.SUPPORTED
+    )
+    if outcome.verdict is finding.verdict:
+        return outcome, "agrees_with_nli"
+    if outcome.verdict is opposite:
+        return (
+            dataclasses.replace(
+                outcome,
+                verdict=Verdict.INSUFFICIENT_EVIDENCE,
+                reason_code=ReasonCode.CONFLICTING_EVIDENCE,
+                has_conflict=True,
+                reason=(
+                    "Deterministic arithmetic and decisive NLI evidence disagree; "
+                    "the conflict is unresolved, so no verdict is issued. "
+                    + finding.reason
+                ),
+            ),
+            "conflict_with_nli",
+        )
+    code = (
+        ReasonCode.ARITHMETIC_SUPPORT
+        if finding.verdict is Verdict.SUPPORTED
+        else ReasonCode.ARITHMETIC_CONTRADICTION
+    )
+    return (
+        dataclasses.replace(
+            outcome,
+            verdict=finding.verdict,
+            reason_code=code,
+            reason=finding.reason + " Operands are grounded in a relevant evidence window.",
+        ),
+        "applied",
     )
 
 
@@ -256,6 +367,9 @@ class VerificationPipelineService:
         total_start = time.perf_counter()
         if not isinstance(response_text, str) or not response_text.strip():
             raise ClaimExtractionFailureError("response_text must be non-empty.")
+        source_type, source_id, document_id, isolation_id = _resolve_scope(
+            source_type, source_id, document_id
+        )
 
         # Stage 1: Sentence splitting and conservative atomic decomposition.
         t0 = time.perf_counter()
@@ -274,14 +388,13 @@ class VerificationPipelineService:
 
         decomposed_groups: list[tuple[str, int, int, list[str], str | None]] = []
         for sent in sentences:
-            parts = decompose_sentence(sent.text)
+            analysis = analyze_sentence(sent.text)
+            parts = list(analysis.claims)
             if not parts or any(not p or not p.strip() for p in parts):
                 raise ClaimExtractionFailureError(
                     "Claim decomposition produced empty or incomplete claim output."
                 )
-            limitation: str | None = None
-            if len(parts) == 1 and _POTENTIAL_COMPOUND_CUE.search(sent.text):
-                limitation = _DECOMPOSITION_LIMITATION_MSG
+            limitation = analysis.limitation
             decomposed_groups.append(
                 (sent.text, sent.start_char, sent.end_char, parts, limitation)
             )
@@ -289,6 +402,7 @@ class VerificationPipelineService:
 
         retrieval_ms = 0.0
         windowing_ms = 0.0
+        relevance_ms = 0.0
         nli_ms = 0.0
         aggregation_ms = 0.0
 
@@ -352,6 +466,15 @@ class VerificationPipelineService:
                 finally:
                     retrieval_ms += (time.perf_counter() - t_ret) * 1000.0
 
+                if isolation_id is not None and any(
+                    p.source_type != "pdf" or p.source_id != isolation_id for p in passages
+                ):
+                    logger.error("Document-scoped retrieval returned foreign evidence.")
+                    raise PipelineRetrievalError(
+                        "Document-scoped retrieval returned evidence from another source.",
+                        error_kind="unexpected",
+                    )
+
                 # Stage 3: Evidence window construction (window_2).
                 t_win = time.perf_counter()
                 windows: list[EvidenceWindow] = []
@@ -363,14 +486,46 @@ class VerificationPipelineService:
                         window_items.append(win.to_evidence_item())
                 windowing_ms += (time.perf_counter() - t_win) * 1000.0
 
-                # Stage 4: Frozen M1.2 NLI inference.
+                # Stage 3b: Claim-specific relevance gate (fail closed).
+                t_rel = time.perf_counter()
+                try:
+                    relevance = assess_windows(claim_text, windows)
+                except ClaimRelevanceError as exc:
+                    logger.error("Claim relevance failed: %s", _sanitize_error_message(exc))
+                    raise PipelineRelevanceError(
+                        "Evidence relevance computation failed."
+                    ) from exc
+                except Exception as exc:
+                    logger.exception("Unexpected claim relevance failure.")
+                    raise PipelineRelevanceError(
+                        "Evidence relevance computation failed."
+                    ) from exc
+                finally:
+                    relevance_ms += (time.perf_counter() - t_rel) * 1000.0
+
+                candidate_count = len(windows)
+                rejected = [r for r in relevance if not r.relevant]
+                relevant = [r for r in relevance if r.relevant]
+                relevance_by_window: dict[str, WindowRelevance] = {}
+                unique_windows: list[EvidenceWindow] = []
+                all_relevant_windows: list[EvidenceWindow] = []
+                for r in relevant:
+                    nli_win = r.nli_window
+                    all_relevant_windows.append(nli_win)
+                    if nli_win.window_id in relevance_by_window:
+                        continue  # deduplicate NLI call; duplicates are still passed to aggregation
+                    relevance_by_window[nli_win.window_id] = r
+                    unique_windows.append(nli_win)
+                unique_window_items = [w.to_evidence_item() for w in unique_windows]
+
+                # Stage 4: Frozen M1.2 NLI inference (relevant unique windows only).
                 observations: list[WindowNLIObservation] = []
-                if window_items:
+                if unique_window_items:
                     t_nli = time.perf_counter()
                     try:
                         nli_results = self._nli_provider.evaluate(
                             claim_text=claim_text,
-                            evidence=window_items,
+                            evidence=unique_window_items,
                         )
                     except NLIModelLoadError as exc:
                         logger.error(
@@ -404,12 +559,17 @@ class VerificationPipelineService:
                     finally:
                         nli_ms += (time.perf_counter() - t_nli) * 1000.0
 
-                    if len(nli_results) != len(windows):
+                    if len(nli_results) != len(unique_windows):
                         raise PipelineNLIError(
-                            f"NLI provider returned {len(nli_results)} results for {len(windows)} windows."
+                            f"NLI provider returned {len(nli_results)} results for {len(unique_windows)} windows."
                         )
 
-                    for win, item, nli_res in zip(windows, window_items, nli_results):
+                    nli_by_window_id = {
+                        win.window_id: (item, nli_res)
+                        for win, item, nli_res in zip(unique_windows, unique_window_items, nli_results)
+                    }
+                    for win in all_relevant_windows:
+                        item, nli_res = nli_by_window_id[win.window_id]
                         observations.append(
                             WindowNLIObservation(
                                 window_id=win.window_id,
@@ -423,6 +583,16 @@ class VerificationPipelineService:
                                 evidence=item,
                             )
                         )
+                windows = all_relevant_windows
+
+                # Deterministic guards: NLI entailment is only trusted when the
+                # claim's numbers are in the premise and polarity agrees.
+                untrusted: dict[str, str] = {}
+                for obs in observations:
+                    if obs.nli_result.predicted_label is NLILabel.ENTAILMENT:
+                        guard = entailment_guard(claim_text, obs.text)
+                        if not guard.trusted and guard.reason_code:
+                            untrusted[obs.window_id] = guard.reason_code
 
                 # Stage 5: Conflict-aware verdict aggregation.
                 t_agg = time.perf_counter()
@@ -430,7 +600,28 @@ class VerificationPipelineService:
                     claim_text=claim_text,
                     observations=observations,
                     policy=policy,
+                    untrusted_entailment_windows=untrusted,
                 )
+                if not observations and rejected:
+                    outcome = dataclasses.replace(
+                        outcome,
+                        reason_code=ReasonCode.NO_RELEVANT_EVIDENCE,
+                        reason=(
+                            f"{len(rejected)} retrieved evidence window(s) were rejected as "
+                            "not relevant to this claim; no evidence remains to evaluate."
+                        ),
+                    )
+                finding: ArithmeticFinding | None = None
+                effect = ""
+                try:
+                    finding = evaluate_arithmetic_claim(
+                        claim_text, [(w.window_id, w.text) for w in windows]
+                    )
+                except Exception:
+                    logger.exception("Deterministic arithmetic evaluation failed; abstaining.")
+                    finding = None
+                if finding is not None:
+                    outcome, effect = _combine_with_arithmetic(outcome, finding)
                 aggregation_ms += (time.perf_counter() - t_agg) * 1000.0
 
                 atomic_report = self._build_atomic_report(
@@ -438,6 +629,11 @@ class VerificationPipelineService:
                     outcome=outcome,
                     observations=observations,
                     windows=windows,
+                    relevance_by_window=relevance_by_window,
+                    rejected=rejected,
+                    candidate_count=candidate_count,
+                    finding=finding,
+                    finding_effect=effect,
                 )
                 atomic_reports.append(atomic_report)
                 all_atomic_verdicts.append(outcome.verdict)
@@ -470,13 +666,14 @@ class VerificationPipelineService:
 
         logger.info(
             "verification_pipeline_completed claims=%d overall=%s total_ms=%.2f "
-            "extraction_ms=%.2f retrieval_ms=%.2f windowing_ms=%.2f nli_ms=%.2f aggregation_ms=%.2f",
+            "extraction_ms=%.2f retrieval_ms=%.2f windowing_ms=%.2f relevance_ms=%.2f nli_ms=%.2f aggregation_ms=%.2f",
             global_claim_index,
             overall_verdict.value,
             total_ms,
             extraction_ms,
             retrieval_ms,
             windowing_ms,
+            relevance_ms,
             nli_ms,
             aggregation_ms,
         )
@@ -492,6 +689,7 @@ class VerificationPipelineService:
                 extraction_ms=round(extraction_ms, 3),
                 retrieval_ms=round(retrieval_ms, 3),
                 windowing_ms=round(windowing_ms, 3),
+                relevance_ms=round(relevance_ms, 3),
                 nli_ms=round(nli_ms, 3),
                 aggregation_ms=round(aggregation_ms, 3),
                 total_ms=round(total_ms, 3),
@@ -505,7 +703,13 @@ class VerificationPipelineService:
         outcome: ClaimAggregationOutcome,
         observations: Sequence[WindowNLIObservation],
         windows: Sequence[EvidenceWindow],
+        relevance_by_window: dict[str, WindowRelevance] | None = None,
+        rejected: Sequence[WindowRelevance] = (),
+        candidate_count: int | None = None,
+        finding: ArithmeticFinding | None = None,
+        finding_effect: str = "",
     ) -> AtomicClaimVerificationReport:
+        relevance_by_window = relevance_by_window or {}
         obs_by_win = {o.window_id: o for o in observations}
         win_by_id = {w.window_id: w for w in windows}
         evidence_records: list[EvidenceProvenanceRecord] = []
@@ -533,8 +737,37 @@ class VerificationPipelineService:
                     model_id=stance.model_id,
                     model_revision=stance.model_revision,
                     duplicate_window_ids=list(stance.duplicate_window_ids),
+                    source_window_id=(
+                        relevance_by_window[stance.window_id].window.window_id
+                        if stance.window_id in relevance_by_window
+                        and relevance_by_window[stance.window_id].window.window_id
+                        != stance.window_id
+                        else None
+                    ),
+                    relevance=_relevance_record(relevance_by_window.get(stance.window_id)),
+                    entailment_withheld_reason=stance.entailment_withheld_reason,
                 )
             )
+
+        rejected_records = [
+            RejectedEvidenceRecord(
+                window_id=r.window.window_id,
+                parent_evidence_id=r.window.parent_evidence_id,
+                source_type=r.window.source_type,
+                source_id=r.window.source_id,
+                chunk_index=r.window.chunk_index,
+                sentence_indices=list(r.window.sentence_indices),
+                retrieval_score=r.window.retrieval_score,
+                text=r.window.text,
+                locator_type=r.window.locator_type,
+                locator=dict(r.window.locator) if r.window.locator else None,
+                reason_code=r.reason.value,
+                coverage=r.coverage,
+                matched_terms=list(r.matched_terms),
+                missing_terms=list(r.missing_terms),
+            )
+            for r in rejected
+        ]
 
         return AtomicClaimVerificationReport(
             claim_index=claim_index,
@@ -547,6 +780,21 @@ class VerificationPipelineService:
             independent_supporting_sources=outcome.independent_supporting_sources,
             duplicates_collapsed=outcome.duplicates_collapsed,
             evidence_items=evidence_records,
+            candidate_windows=candidate_count if candidate_count is not None else len(windows),
+            relevant_windows=len(windows),
+            rejected_evidence=rejected_records,
+            deterministic_finding=(
+                DeterministicFindingRecord(
+                    kind=finding.kind,
+                    verdict=finding.verdict,
+                    expression=finding.expression,
+                    window_id=finding.window_id,
+                    reason=finding.reason,
+                    effect=finding_effect,
+                )
+                if finding is not None
+                else None
+            ),
             conflicts=[
                 ConflictSummary(
                     scope=c.scope,

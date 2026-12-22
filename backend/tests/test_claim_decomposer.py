@@ -164,3 +164,70 @@ def test_dependency_words_alone_do_not_block_clear_splits(sentence, expected):
 def test_does_not_invent_claims(sentence):
     expected = [sentence] if sentence.strip() else []
     assert decompose_sentence(sentence) == expected
+
+
+@pytest.mark.parametrize(
+    ("sentence", "expected"),
+    [
+        # Kestrel Robotics parental leave regression (numerical + percentage + contrastive while).
+        (
+            "Primary caregivers receive 16 weeks of 100% paid leave, while "
+            "secondary caregivers receive 8 weeks of 100% paid leave.",
+            [
+                "Primary caregivers receive 16 weeks of 100% paid leave.",
+                "secondary caregivers receive 8 weeks of 100% paid leave.",
+            ],
+        ),
+        # Contrastive whereas clause.
+        (
+            "Primary caregivers receive 16 weeks of paid leave, whereas "
+            "secondary caregivers receive 8 weeks of paid leave.",
+            [
+                "Primary caregivers receive 16 weeks of paid leave.",
+                "secondary caregivers receive 8 weeks of paid leave.",
+            ],
+        ),
+        # Contrastive while with negation polarity contrast.
+        (
+            "Full-time employees receive paid parental leave, while "
+            "contractors do not receive paid parental leave.",
+            [
+                "Full-time employees receive paid parental leave.",
+                "contractors do not receive paid parental leave.",
+            ],
+        ),
+        # Contrastive but clause with explicit subjects and predicates.
+        (
+            "Full-time employees receive dental benefits, but "
+            "contractors do not receive dental benefits.",
+            [
+                "Full-time employees receive dental benefits.",
+                "contractors do not receive dental benefits.",
+            ],
+        ),
+    ],
+)
+def test_splits_contrastive_independent_clauses(sentence, expected):
+    assert decompose_sentence(sentence) == expected
+
+
+@pytest.mark.parametrize(
+    "sentence",
+    [
+        # Temporal while with progressive tense must not split.
+        "The board approved the budget, while the team was completing the audit.",
+        # Temporal/simultaneous while with unrelated predicates and no polarity contrast.
+        "The shipment arrived late, while production stopped.",
+        # Sentence-initial dependent while clause.
+        "While the council approved the budget, the board funded the project.",
+        # Missing subject in right clause (shared subject).
+        "Primary caregivers receive 16 weeks of leave, while receiving 100% pay.",
+        "Full-time staff receive dental benefits, but do not receive vision benefits.",
+        # Missing predicate in right clause.
+        "Primary caregivers receive 16 weeks of paid leave, while secondary caregivers 8 weeks.",
+        # Dependency cue inside left clause blocks split.
+        "If primary caregivers receive 16 weeks, while secondary caregivers receive 8 weeks.",
+    ],
+)
+def test_preserves_temporal_and_incomplete_contrastive_clauses(sentence):
+    assert decompose_sentence(sentence) == [sentence]

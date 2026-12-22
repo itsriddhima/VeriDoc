@@ -1,0 +1,41 @@
+[
+  {
+    "case_id": "museum-date-and-collection",
+    "question": "When did Rivergate Museum open, and what does it display?",
+    "original_answer": "Rivergate Museum opened in 2008. It displays local artifacts and has the largest collection in the region.",
+    "evidence": "Rivergate Museum opened in 2012. It displays local artifacts.",
+    "required_phrases": [
+      "2012",
+      "local artifacts"
+    ],
+    "prohibited_phrases": [
+      "2008",
+      "largest collection"
+    ],
+    "correction_phrases": [
+      "2012"
+    ],
+    "preservation_phrases": [
+      "local artifacts"
+    ]
+  },
+  {
+    "case_id": "garden-hours-and-greenhouses",
+    "question": "What time does the garden close, and how many greenhouses does it have?",
+    "original_answer": "The garden closes at 6 p.m. and has 12 greenhouses.",
+    "evidence": "The garden closes at 5 p.m. The garden has 12 greenhouses.",
+    "required_phrases": [
+      "5 p.m.",
+      "12 greenhouses"
+    ],
+    "prohibited_phrases": [
+      "6 p.m."
+    ],
+    "correction_phrases": [
+      "5 p.m."
+    ],
+    "preservation_phrases": [
+      "12 greenhouses"
+    ]
+  }
+]

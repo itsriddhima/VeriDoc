@@ -1,0 +1,83 @@
+{
+  "schema_version": 1,
+  "deterministic_sampling_seed": 20261220,
+  "sources": {
+    "multinli_v1_0": {
+      "source_name": "MultiNLI v1.0 (Williams, Nangia & Bowman, NAACL 2018)",
+      "archive_url": "https://cims.nyu.edu/~sbowman/multinli/multinli_1.0.zip",
+      "archive_sha256": "049f507b9e36b1fcb756cfd5aeb3b7a0cfcb84bf023793652987f7e7e0957822",
+      "archive_byte_size": 226850426,
+      "pinned_revision": "multinli_1.0 (hf:nyu-mll/multi_nli@da70db2af9d09693783c3320c4249840212ee221)",
+      "license": "OANC / CC-BY-3.0 / CC-BY-SA-3.0 (mixed genre corpus terms)",
+      "commercial_use_permitted": false,
+      "training_contamination_status": "train_contaminated_validation_only_in_distribution_reference",
+      "permitted_usage": "Local-only out-of-domain general_benchmark evaluation on validation_matched and validation_mismatched splits only. MultiNLI train split is strictly forbidden due to MiniLM and DeBERTa training-set memorization. Do not redistribute raw corpus rows in Git.",
+      "allowed_archive_members": [
+        "multinli_1.0/README.txt",
+        "multinli_1.0/multinli_1.0_dev_matched.jsonl",
+        "multinli_1.0/multinli_1.0_dev_mismatched.jsonl"
+      ],
+      "forbidden_archive_members": [
+        "multinli_1.0/multinli_1.0_train.jsonl",
+        "multinli_1.0/multinli_1.0_train.txt"
+      ],
+      "stratified_per_genre_per_label": 20
+    },
+    "anli_v1_0": {
+      "source_name": "Adversarial NLI v1.0 (Nie et al., ACL 2020, Rounds R1-R3)",
+      "archive_url": "https://dl.fbaipublicfiles.com/anli/anli_v1.0.zip",
+      "archive_sha256": "e5c058f2bb4e6190b0651badca2c590e45db95248f8b28cde674615ee40820bf",
+      "archive_byte_size": 18708061,
+      "license_url": "https://raw.githubusercontent.com/facebookresearch/anli/b5ce27af54a53bd495af7260fdc485000eed15f8/LICENSE",
+      "license_sha256": "82656a050544ab820c9aa7b61433f5181f8e80cacd042377140962a3e3eb5721",
+      "license_byte_size": 19332,
+      "pinned_revision": "anli_v1.0 (gh:facebookresearch/anli@b5ce27af54a53bd495af7260fdc485000eed15f8)",
+      "license": "CC-BY-NC-4.0",
+      "commercial_use_permitted": false,
+      "training_contamination_status": "clean_out_of_distribution",
+      "permitted_usage": "Local-only noncommercial general_benchmark adversarial robustness evaluation (CC-BY-NC-4.0). Do not commit raw data to Git, do not bundle into commercial releases, and do not calibrate shipped commercial thresholds on ANLI.",
+      "allowed_archive_members": [
+        "anli_v1.0/README.txt",
+        "anli_v1.0/R1/dev.jsonl",
+        "anli_v1.0/R1/test.jsonl",
+        "anli_v1.0/R2/dev.jsonl",
+        "anli_v1.0/R2/test.jsonl",
+        "anli_v1.0/R3/dev.jsonl",
+        "anli_v1.0/R3/test.jsonl"
+      ],
+      "forbidden_archive_members": [
+        "anli_v1.0/R1/train.jsonl",
+        "anli_v1.0/R2/train.jsonl",
+        "anli_v1.0/R3/train.jsonl"
+      ],
+      "stratified_test_per_round": 100,
+      "isolated_cal_per_round": 75
+    },
+    "ragtruth": {
+      "source_name": "RAGTruth (Wu et al., ACL 2024)",
+      "pinned_revision": "gh:ParticleMedia/RAGTruth@c103204b9ce28d6bbad859304bf30de72b8ed8fe",
+      "license": "MIT (repository & span annotations); mixed research/noncommercial terms on underlying MS MARCO, CNN/DailyMail, and Yelp prompts",
+      "commercial_use_permitted": false,
+      "training_contamination_status": "clean_supplementary_diagnostic_raw",
+      "permitted_usage": "Local-only supplementary_diagnostic candidate sourcing. Automatic conversion of span-level hallucination annotations to 3-way NLI ground truth is forbidden; extracted single-passage QA candidates remain pending_human_review until manually verified.",
+      "files": {
+        "LICENSE": {
+          "url": "https://raw.githubusercontent.com/ParticleMedia/RAGTruth/c103204b9ce28d6bbad859304bf30de72b8ed8fe/LICENSE",
+          "sha256": "b7fd7d6bdfe0cbba63c63a310914beb4a4acb8bf08da73849219f45385f5b244",
+          "byte_size": 1071
+        },
+        "source_info.jsonl": {
+          "url": "https://raw.githubusercontent.com/ParticleMedia/RAGTruth/c103204b9ce28d6bbad859304bf30de72b8ed8fe/dataset/source_info.jsonl",
+          "sha256": "0dffc26ea9f3c1c3d7c7e8336b56ef1646e3cec876edffcca3c9c624d12d578b",
+          "byte_size": 15117971
+        },
+        "response.jsonl": {
+          "url": "https://raw.githubusercontent.com/ParticleMedia/RAGTruth/c103204b9ce28d6bbad859304bf30de72b8ed8fe/dataset/response.jsonl",
+          "sha256": "e4c2e4ac24fff676d8984cc61c35d791612fadc58015335d97dd632375e18073",
+          "byte_size": 21458735
+        }
+      },
+      "candidate_sample_limit": 40
+    }
+  }
+}

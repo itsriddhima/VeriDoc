@@ -1,0 +1,177 @@
+{
+  "schema_version": 1,
+  "factory_version": "veridoc_synthetic_factory_v1",
+  "deterministic_seed": 20261221,
+  "target_accepted_range": {
+    "min_total": 1000,
+    "max_total": 2000,
+    "max_calibration": 630,
+    "max_held_out_test": 980
+  },
+  "chunking": {
+    "chunk_size": 760,
+    "chunk_overlap": 100,
+    "max_chunks_per_document": 12
+  },
+  "qc_thresholds": {
+    "base_claim_min_entailment_prob": 0.55,
+    "target_label_min_prob": 0.55,
+    "target_label_min_margin": 0.15,
+    "min_entailment_drop_on_shift": 0.35,
+    "max_judge_tokens": 480,
+    "embedding_similarity_bounds": {
+      "direct_support": [0.74, 1.0],
+      "paraphrase_support": [0.74, 1.0],
+      "numeric_date_mismatch": [0.70, 1.0],
+      "entity_negation_mismatch": [0.68, 1.0],
+      "high_overlap_neutral": [0.58, 0.99],
+      "extrinsic_hallucination": [0.25, 0.94],
+      "quantifier_hedge_shift": [0.70, 1.0]
+    }
+  },
+  "forbidden_candidate_models": [
+    "cross-encoder/nli-MiniLM2-L6-H768",
+    "cross-encoder/nli-deberta-v3-small"
+  ],
+  "independent_qc_judges": {
+    "onnx_nli_judges": [
+      {
+        "evaluator_id": "judge_deberta_v3_base_fever_anli_int8",
+        "evaluation_scope": "full_chunk_premise",
+        "model_id": "Xenova/DeBERTa-v3-base-mnli-fever-anli",
+        "upstream_base_model": "MoritzLaurer/DeBERTa-v3-base-mnli-fever-anli",
+        "license": "MIT",
+        "architecture_family": "deberta-v2-base-multi-corpus",
+        "model_revision": "72a1ce83a0144efaf828b3c3844320a61197a53d",
+        "onnx_filename": "onnx/model_quantized.onnx",
+        "expected_onnx_sha256": "ab9da76bb06054ea6b921560c1ecf5683a9e4d96f0ea73d78d3b4a8990aea882",
+        "expected_file_sha256": {
+          "config.json": "4a5f8b1df58dba69e3588255c297e6ad1a70dc8b6312990959f3a3032c892738",
+          "tokenizer.json": "a86f883318afa11c8c10466f1bf4efaeb6ded28a52cbe57217a8fa0d0a2a87df"
+        },
+        "batch_size": 8,
+        "num_threads": 4
+      },
+      {
+        "evaluator_id": "judge_distilbert_base_mnli_fp32",
+        "evaluation_scope": "anchor_proposition",
+        "model_id": "Xenova/distilbert-base-uncased-mnli",
+        "upstream_base_model": "typeform/distilbert-base-uncased-mnli",
+        "license": "Apache-2.0",
+        "architecture_family": "distilbert",
+        "model_revision": "fddd480db7392a87114a6813c6acb5ede13ff4ee",
+        "onnx_filename": "onnx/model.onnx",
+        "expected_onnx_sha256": "145d2bb1a82d30d63d310172d84313963c79efb843c813d7e40af425f4ac6cc6",
+        "expected_file_sha256": {
+          "config.json": "7d897374b56613fb8579c623dd89bbc01ab9795612b3d1d546cd5658232a5c7a",
+          "tokenizer.json": "d241a60d5e8f04cc1b2b3e9ef7a4921b27bf526d9f6050ab90f9267a1f9e5c66"
+        },
+        "batch_size": 16,
+        "num_threads": 4
+      }
+    ],
+    "ollama_embedding_judge": {
+      "evaluator_id": "judge_ollama_nomic_embed_v1",
+      "base_url": "http://localhost:11434",
+      "model_id": "nomic-embed-text",
+      "expected_dimensions": 768,
+      "batch_size": 64
+    },
+    "structural_judge": {
+      "evaluator_id": "judge_veridoc_structural_v1",
+      "version": "1.0.0"
+    }
+  },
+  "source_groups": {
+    "calibration": {
+      "python_peps": [
+        "0008", "0465", "0257", "0333", "0387", "0440",
+        "0484", "0517", "0518", "0557", "0572", "0621"
+      ],
+      "federal_register_agency_queries": [
+        {"agency": "food-and-drug-administration", "count": 5},
+        {"agency": "environmental-protection-agency", "count": 5},
+        {"agency": "national-institute-of-standards-and-technology", "count": 5},
+        {"agency": "energy-department", "count": 5}
+      ],
+      "wikipedia_titles": [
+        "Desalination",
+        "Photovoltaics",
+        "Lithium_iron_phosphate_battery",
+        "Reverse_osmosis",
+        "Geothermal_power",
+        "Optical_fiber",
+        "Border_Gateway_Protocol",
+        "Domain_Name_System",
+        "SQLite",
+        "PostgreSQL",
+        "Penicillin",
+        "Insulin",
+        "Magnetic_resonance_imaging",
+        "Electrocardiography",
+        "Reinforced_concrete",
+        "Suspension_bridge",
+        "Intermodal_container",
+        "Air_traffic_control",
+        "Central_bank",
+        "Treasury_security",
+        "Stratosphere",
+        "Ocean_acidification",
+        "CRISPR_gene_editing",
+        "Pasteurization"
+      ]
+    },
+    "held_out_test": {
+      "python_peps": [
+        "0249", "0318", "0343", "0372", "0394", "0420",
+        "0451", "0492", "0508", "0526", "0544", "0561",
+        "0585", "0604", "0612", "0634", "0657", "0703"
+      ],
+      "federal_register_agency_queries": [
+        {"agency": "federal-aviation-administration", "count": 6},
+        {"agency": "federal-communications-commission", "count": 6},
+        {"agency": "securities-and-exchange-commission", "count": 6},
+        {"agency": "coast-guard", "count": 6},
+        {"agency": "nuclear-regulatory-commission", "count": 6}
+      ],
+      "wikipedia_titles": [
+        "Wind_turbine",
+        "Hydroelectricity",
+        "Pumped-storage_hydroelectricity",
+        "Hydrogen_fuel_cell",
+        "District_heating",
+        "Submarine_communications_cable",
+        "Transmission_Control_Protocol",
+        "Hypertext_Transfer_Protocol",
+        "Advanced_Encryption_Standard",
+        "Public-key_cryptography",
+        "Raft_(algorithm)",
+        "Apache_Kafka",
+        "Vaccination",
+        "Hemodialysis",
+        "Computed_tomography",
+        "Clinical_trial",
+        "Pharmacokinetics",
+        "Prestressed_concrete",
+        "High-speed_rail",
+        "Railway_signalling",
+        "Instrument_landing_system",
+        "Radar",
+        "Global_Positioning_System",
+        "Geostationary_orbit",
+        "Bond_(finance)",
+        "Deposit_insurance",
+        "Gross_domestic_product",
+        "Carbon_cycle",
+        "Permafrost",
+        "Coral_reef",
+        "Photosynthesis",
+        "Nitrogen_fixation",
+        "Polymerase_chain_reaction",
+        "Mass_spectrometry",
+        "Semiconductor_device_fabrication",
+        "Flash_memory"
+      ]
+    }
+  }
+}

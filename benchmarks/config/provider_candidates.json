@@ -1,0 +1,18 @@
+{
+  "providers": [
+    {
+      "key": "groq",
+      "display_name": "Groq",
+      "model_id": "openai/gpt-oss-120b",
+      "credential_environment_variable": "GROQ_API_KEY",
+      "endpoint": "https://api.groq.com/openai/v1/chat/completions"
+    },
+    {
+      "key": "gemini",
+      "display_name": "Gemini",
+      "model_id": "gemini-4-hydrogen",
+      "credential_environment_variable": "GEMINI_API_KEY",
+      "endpoint": "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+    }
+  ]
+}

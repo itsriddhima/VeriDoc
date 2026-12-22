@@ -1,0 +1,17 @@
+[
+  {
+    "case_id": "museum-opening-date",
+    "premise": "The museum opened in 1924.",
+    "hypothesis": "The museum opened in 1924."
+  },
+  {
+    "case_id": "different-opening-date",
+    "premise": "The museum opened in 1924.",
+    "hypothesis": "The museum opened in 1931."
+  },
+  {
+    "case_id": "museum-roof",
+    "premise": "The museum opened in 1924.",
+    "hypothesis": "The museum has a glass roof."
+  }
+]

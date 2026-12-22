@@ -1,0 +1,37 @@
+{
+  "models": [
+    {
+      "key": "minilm",
+      "display_name": "MiniLM NLI",
+      "model_id": "cross-encoder/nli-MiniLM2-L6-H768",
+      "revision": "b95119ce93d3e065de6214e38cd4a97b0f2f2c6d",
+      "license": "Apache-2.0",
+      "published_training_data": ["SNLI", "MultiNLI"],
+      "labels": {
+        "0": "contradiction",
+        "1": "entailment",
+        "2": "neutral"
+      }
+    },
+    {
+      "key": "deberta",
+      "display_name": "DeBERTa-v3-small NLI",
+      "model_id": "cross-encoder/nli-deberta-v3-small",
+      "revision": "fa2804872c3b4bd748f38c0185cc85775361e735",
+      "license": "Apache-2.0",
+      "published_training_data": ["SNLI", "MultiNLI"],
+      "labels": {
+        "0": "contradiction",
+        "1": "entailment",
+        "2": "neutral"
+      }
+    }
+  ],
+  "inference": {
+    "device": "cpu",
+    "threads": 8,
+    "max_length": 256,
+    "warmup_repeats": 3,
+    "benchmark_repeats": 20
+  }
+}

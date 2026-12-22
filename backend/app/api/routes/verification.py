@@ -12,8 +12,10 @@ from app.schemas.verification_pipeline import (
 )
 from app.services.verification_pipeline import (
     ClaimExtractionFailureError,
+    InvalidVerificationScopeError,
     PipelineCapacityError,
     PipelineNLIError,
+    PipelineRelevanceError,
     PipelineRetrievalError,
     VerificationPipelineError,
     VerificationPipelineService,
@@ -76,6 +78,16 @@ async def verify_claims(
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail="Claim extraction failed for the provided text.",
+        ) from exc
+    except InvalidVerificationScopeError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Document or source scope identifier is invalid.",
+        ) from exc
+    except PipelineRelevanceError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Evidence relevance computation failed.",
         ) from exc
     except PipelineCapacityError as exc:
         raise HTTPException(

@@ -106,6 +106,9 @@ _STOPWORDS = frozenset(
 _TOKEN_RE = re.compile(r"[A-Za-z0-9]+(?:[.,][0-9]+)*")
 _NUMBER_RE = re.compile(r"\d[\d,]*(?:\.\d+)?")
 _PAGE_LINE_RE = re.compile(r"\bpage\s+\d+(?:\s+of\s+\d+)?\s*$", re.IGNORECASE)
+_INLINE_SECTION_HEADING_RE = re.compile(
+    r"(?<=[.!?])\s+(?=\d{1,2}\.\d{1,2}\s+[A-Z])"
+)
 
 
 @dataclass(frozen=True)
@@ -267,16 +270,32 @@ def _segments(window: EvidenceWindow, text: str) -> list[str] | None:
     return parts
 
 
+def _split_focus_parts(text: str) -> list[str]:
+    """Split text into sentences and separate inline numbered section headings."""
+    try:
+        base_parts = list(segment_sentences(text))
+    except ValueError:
+        base_parts = [text]
+    parts: list[str] = []
+    for part in base_parts:
+        subparts = [p.strip() for p in _INLINE_SECTION_HEADING_RE.split(part) if p.strip()]
+        if subparts:
+            parts.extend(subparts)
+    return parts
+
+
 def _sentence_df(windows: Sequence[EvidenceWindow]) -> tuple[dict[str, int], int]:
     seen: set[str] = set()
     df: dict[str, int] = {}
     for win in windows:
-        clean, _ = strip_page_furniture(win.text)
+        # Compute document frequency on raw window text (including running page
+        # headers/footers) so ubiquitous document-level terms such as the
+        # company name or report year are properly down-weighted to zero.
         try:
-            pieces = list(segment_sentences(clean)) if clean.strip() else []
+            pieces = _split_focus_parts(win.text) if win.text.strip() else []
         except ValueError:
             pieces = []
-        for piece in pieces or [clean]:
+        for piece in pieces or [win.text]:
             norm = " ".join(piece.split())
             if not norm or norm in seen:
                 continue
@@ -401,12 +420,14 @@ def _focus_window(
     furniture_removed: bool,
 ) -> tuple[EvidenceWindow | None, tuple[int, ...]]:
     """Drop sentences of a relevant window that match none of the claim's anchors."""
-    parts = _segments(win, clean_text)
+    parts = _split_focus_parts(clean_text)
+    exact_mapping = len(parts) == len(win.sentence_indices)
     kept_idx: list[int] = []
     kept_text: list[str] = []
     dropped: list[int] = []
-    if parts is not None and len(parts) > 1:
-        for sent_index, part in zip(win.sentence_indices, parts):
+    if len(parts) > 1:
+        part_indices = win.sentence_indices if exact_mapping else tuple(range(len(parts)))
+        for sent_index, part in zip(part_indices, parts):
             if any(t in weights for t in term_set(part)):
                 kept_idx.append(sent_index)
                 kept_text.append(part.strip())
@@ -415,7 +436,7 @@ def _focus_window(
 
     if dropped and kept_idx:
         new_text = " ".join(kept_text)
-        indices = tuple(kept_idx)
+        indices = tuple(kept_idx) if exact_mapping else win.sentence_indices
     elif furniture_removed and clean_text != win.text:
         new_text = clean_text
         indices = win.sentence_indices

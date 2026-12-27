@@ -216,3 +216,73 @@ def test_index_text_and_retrieve_with_source_filters():
     assert service.retrieve("Water boils", top_k=5, source_type="web") == []
     pdf_results = service.retrieve("Water boils", top_k=5, source_type="pdf", source_id="src-1")
     assert len(pdf_results) == 1
+
+
+def test_hybrid_rrf_recovers_lexical_and_numeric_match_missed_by_dense():
+    """RRF recovers exact identifier/number chunk even when dense embeddings tie at 0."""
+    embedder = FakeEmbeddingProvider()
+    store = QdrantVectorStore(path=":memory:", collection_name="hybrid_rrf_test", vector_size=768)
+    service = EvidenceRetrievalService(
+        embedding_provider=embedder,
+        vector_store=store,
+        default_top_k=1,
+        hybrid_search=True,
+        rrf_k=60,
+        hybrid_candidate_limit=5,
+    )
+    service.index_pages(
+        document_id="doc-hyb",
+        pages=[
+            ExtractedPage(page_number=1, text="General corporate overview and strategy summary."),
+            ExtractedPage(page_number=2, text="Quarterly operational commentary without financial metrics."),
+            ExtractedPage(
+                page_number=4,
+                text="On November 12, 2025, the Board authorized a $50.0 million share repurchase program.",
+            ),
+        ],
+    )
+    results = service.retrieve("November 12, 2025 $50.0 million share repurchase", document_id="doc-hyb", top_k=1)
+    assert len(results) == 1
+    assert results[0].page_number == 4
+    assert "repurchase" in results[0].text
+
+
+def test_hybrid_rrf_preserves_document_isolation():
+    """Hybrid BM25+RRF must never leak lexical matches across document boundaries."""
+    embedder = FakeEmbeddingProvider()
+    store = QdrantVectorStore(path=":memory:", collection_name="hybrid_iso_test", vector_size=768)
+    service = EvidenceRetrievalService(
+        embedding_provider=embedder,
+        vector_store=store,
+        hybrid_search=True,
+    )
+    service.index_pages(
+        document_id="doc-a",
+        pages=[ExtractedPage(page_number=1, text="Unrelated handbook text about office hours.")],
+    )
+    service.index_pages(
+        document_id="doc-b",
+        pages=[ExtractedPage(page_number=2, text="Secret code ZX-9942 applies exclusively to doc-b.")],
+    )
+    results = service.retrieve("Secret code ZX-9942", document_id="doc-a", top_k=5)
+    assert results
+    assert all(r.document_id == "doc-a" for r in results)
+    assert all("ZX-9942" not in r.text for r in results)
+
+
+def test_hybrid_search_can_be_disabled_for_dense_only_mode():
+    """Setting hybrid_search=False reproduces dense-only retrieval."""
+    embedder = FakeEmbeddingProvider()
+    store = QdrantVectorStore(path=":memory:", collection_name="dense_only_test", vector_size=768)
+    service = EvidenceRetrievalService(
+        embedding_provider=embedder,
+        vector_store=store,
+        hybrid_search=False,
+    )
+    service.index_pages(
+        document_id="doc-dense",
+        pages=[ExtractedPage(page_number=1, text="Mars has two moons.")],
+    )
+    results = service.retrieve("Mars moons", document_id="doc-dense", top_k=5)
+    assert len(results) == 1
+    assert results[0].score == pytest.approx(1.0)

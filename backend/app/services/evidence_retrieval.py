@@ -4,10 +4,16 @@ from collections.abc import Sequence
 from typing import Any
 
 from app.core.config import settings
+from app.services.bm25 import BM25Index, reciprocal_rank_fusion
 from app.services.embedding_provider import EmbeddingProvider, OllamaEmbeddingProvider
 from app.services.pdf_extractor import ExtractedPage
 from app.services.text_chunker import TextChunk, TextChunker
 from app.services.vector_store import QdrantVectorStore, RetrievedPassage
+
+
+def _passage_key(passage: RetrievedPassage) -> str:
+    """Stable deduplication key preserving source isolation."""
+    return f"{passage.source_type}:{passage.source_id}:{passage.chunk_index}"
 
 
 class EvidenceRetrievalService:
@@ -19,6 +25,9 @@ class EvidenceRetrievalService:
         vector_store: QdrantVectorStore | None = None,
         text_chunker: TextChunker | None = None,
         default_top_k: int | None = None,
+        hybrid_search: bool | None = None,
+        rrf_k: int | None = None,
+        hybrid_candidate_limit: int | None = None,
     ) -> None:
         self.embedding_provider = embedding_provider or OllamaEmbeddingProvider()
         self.vector_store = vector_store or QdrantVectorStore()
@@ -26,9 +35,22 @@ class EvidenceRetrievalService:
         self.default_top_k = (
             default_top_k if default_top_k is not None else settings.retrieval_top_k
         )
+        self.hybrid_search = (
+            hybrid_search if hybrid_search is not None else settings.hybrid_search_enabled
+        )
+        self.rrf_k = rrf_k if rrf_k is not None else settings.hybrid_rrf_k
+        self.hybrid_candidate_limit = (
+            hybrid_candidate_limit
+            if hybrid_candidate_limit is not None
+            else settings.hybrid_candidate_limit
+        )
 
         if self.default_top_k <= 0:
             raise ValueError("default_top_k must be positive.")
+        if self.rrf_k <= 0:
+            raise ValueError("rrf_k must be positive.")
+        if self.hybrid_candidate_limit <= 0:
+            raise ValueError("hybrid_candidate_limit must be positive.")
 
     def index_chunks(
         self,
@@ -106,14 +128,52 @@ class EvidenceRetrievalService:
         if limit <= 0:
             raise ValueError("top_k must be positive.")
 
+        candidate_limit = max(limit, self.hybrid_candidate_limit) if self.hybrid_search else limit
         query_vector = self.embedding_provider.embed(query)
-        return self.vector_store.search(
+        dense_passages = self.vector_store.search(
             query_vector=query_vector,
-            top_k=limit,
+            top_k=candidate_limit,
             source_type=source_type,
             source_id=source_id,
             document_id=document_id,
         )
+        if not self.hybrid_search:
+            return dense_passages[:limit]
+
+        pool = self.vector_store.list_source_passages(
+            source_type=source_type,
+            source_id=source_id,
+            document_id=document_id,
+        )
+        if not pool:
+            return dense_passages[:limit]
+
+        # Build passage lookup preserving dense cosine score when available.
+        by_key: dict[str, RetrievedPassage] = {
+            _passage_key(p): p for p in pool
+        }
+        dense_keys: list[str] = []
+        for p in dense_passages:
+            key = _passage_key(p)
+            by_key[key] = p
+            dense_keys.append(key)
+
+        bm25 = BM25Index([p.text for p in pool])
+        bm25_hits = bm25.top_k(query, candidate_limit)
+        bm25_keys = [_passage_key(pool[idx]) for idx, _ in bm25_hits]
+
+        fused = reciprocal_rank_fusion(
+            [dense_keys, bm25_keys],
+            k=self.rrf_k,
+        )
+        if not fused:
+            return dense_passages[:limit]
+
+        ranked_keys = sorted(
+            fused.keys(),
+            key=lambda key: (-fused[key], -(by_key[key].score if key in by_key else 0.0), key),
+        )
+        return [by_key[key] for key in ranked_keys[:limit] if key in by_key]
 
     def delete_source(self, source_type: str, source_id: str) -> None:
         """Remove all indexed evidence chunks for a source."""

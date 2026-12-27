@@ -78,6 +78,9 @@ class Settings(BaseSettings):
     chunk_size: int = 800
     chunk_overlap: int = 120
     retrieval_top_k: int = 5
+    hybrid_search_enabled: bool = True
+    hybrid_rrf_k: int = 60
+    hybrid_candidate_limit: int = 10
 
     web_fetch_connect_timeout_seconds: float = 10.0
     web_fetch_read_timeout_seconds: float = 15.0

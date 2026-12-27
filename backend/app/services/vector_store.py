@@ -242,6 +242,86 @@ class QdrantVectorStore:
 
         return [self._parse_retrieved_passage(point) for point in response.points]
 
+    def list_source_passages(
+        self,
+        source_type: str | None = None,
+        source_id: str | None = None,
+        document_id: str | None = None,
+        limit: int = 500,
+    ) -> list[RetrievedPassage]:
+        """List stored passages matching the exact source/document isolation filter."""
+        if limit <= 0:
+            raise ValueError("limit must be positive.")
+
+        if document_id is not None:
+            if not isinstance(document_id, str) or not document_id.strip():
+                raise ValueError("document_id cannot be empty.")
+            if source_type is not None and source_type != "pdf":
+                raise ValueError("Conflicting document_id and source_type filters.")
+            if source_id is not None and source_id != document_id:
+                raise ValueError("Conflicting document_id and source_id filters.")
+            source_type = "pdf"
+            source_id = document_id
+
+        if source_type is not None and (not isinstance(source_type, str) or not source_type.strip()):
+            raise ValueError("source_type cannot be empty.")
+        if source_id is not None and (not isinstance(source_id, str) or not source_id.strip()):
+            raise ValueError("source_id cannot be empty.")
+
+        try:
+            if not self.client.collection_exists(self.collection_name):
+                return []
+
+            scroll_filter = self._build_source_filter(
+                source_type=source_type,
+                source_id=source_id,
+            )
+            passages: list[RetrievedPassage] = []
+            offset: Any = None
+            while len(passages) < limit:
+                batch_limit = min(200, limit - len(passages))
+                points, offset = self.client.scroll(
+                    collection_name=self.collection_name,
+                    scroll_filter=scroll_filter,
+                    limit=batch_limit,
+                    offset=offset,
+                    with_payload=True,
+                    with_vectors=False,
+                )
+                for point in points:
+                    payload = point.payload or {}
+                    text = payload.get("text")
+                    p_source_type = payload.get("source_type")
+                    p_source_id = payload.get("source_id")
+                    chunk_index = payload.get("chunk_index")
+                    if (
+                        not isinstance(text, str)
+                        or not isinstance(p_source_type, str)
+                        or not isinstance(p_source_id, str)
+                        or isinstance(chunk_index, bool)
+                        or not isinstance(chunk_index, int)
+                    ):
+                        continue
+                    passages.append(
+                        RetrievedPassage(
+                            text=text,
+                            source_type=p_source_type,
+                            source_id=p_source_id,
+                            chunk_index=chunk_index,
+                            score=0.0,
+                            locator_type=payload.get("locator_type"),
+                            locator=dict(payload["locator"]) if isinstance(payload.get("locator"), dict) else None,
+                        )
+                    )
+                if offset is None or not points:
+                    break
+        except VectorStoreError:
+            raise
+        except Exception as exc:
+            raise VectorStoreError(f"Qdrant scroll failed: {exc}") from exc
+
+        return passages
+
     def delete_source_chunks(self, source_type: str, source_id: str) -> None:
         """Delete all indexed chunks belonging to the specified source."""
         self._validate_source_identity(source_type, source_id)

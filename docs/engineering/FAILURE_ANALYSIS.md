@@ -20,11 +20,11 @@ This document is the centralized, append-only registry of meaningful VeriDoc eng
 
 | Failure ID | Title | Component | Severity | Status | Related ADR / Regression |
 |---|---|---|---|---|---|
-| [VD-F001](#vd-f001-arithmetic-contradiction-overridden-by-nli-entailment) | Arithmetic contradiction overridden by same-window NLI entailment | `verification_pipeline.py` (`_combine_with_arithmetic`) | High | **Verified** *(uncommitted fix)* | [ADR-007](../architecture/decisions/ADR-007-arithmetic-precedence.md), [REGRESSION_HISTORY.md](../evaluation/REGRESSION_HISTORY.md) |
-| [VD-F002](#vd-f002-relevant-evidence-rejected-by-relevance-filtering) | Relevant evidence rejected by relevance filtering (and irrelevant windows kept) | `claim_relevance.py` | High | **Open** | — |
-| [VD-F003](#vd-f003-dense-retrieval-misses-relevant-chunks) | Dense-only retrieval misses relevant chunks recovered by BM25 | `evidence_retrieval.py` / `vector_store.py` | Medium | **Open** | — |
-| [VD-F004](#vd-f004-incorrect-contradiction-predictions) | False contradiction predictions across unrelated and bounded-evidence windows | `claim_relevance.py` + `nli_provider.py` | High | **Open** | — |
-| [VD-F005](#vd-f005-compound-claim-verification-weaknesses) | Compound claim decomposition and coverage failures | `claim_decomposer.py` + `evidence_retrieval.py` | Medium | **Open** | — |
+| [VD-F001](#vd-f001-arithmetic-contradiction-overridden-by-nli-entailment) | Arithmetic contradiction overridden by same-window NLI entailment | `verification_pipeline.py` (`_combine_with_arithmetic`) | High | **Verified** (`dc5c181`) | [ADR-007](../architecture/decisions/ADR-007-arithmetic-precedence.md), [REGRESSION_HISTORY.md](../evaluation/REGRESSION_HISTORY.md) |
+| [VD-F002](#vd-f002-relevant-evidence-rejected-by-relevance-filtering) | Relevant evidence rejected by relevance filtering (and irrelevant windows kept) | `claim_relevance.py` | High | **Verified** *(partial — multi-row tables remain)* (`6b5d790`) | [REGRESSION_HISTORY.md](../evaluation/REGRESSION_HISTORY.md#change-chg-002-idf-weighted-anchor-coverage--strict-subset-window-focusing-vd-f002) |
+| [VD-F003](#vd-f003-dense-retrieval-misses-relevant-chunks) | Dense-only retrieval misses relevant chunks recovered by BM25 | `evidence_retrieval.py` / `vector_store.py` | Medium | **Verified** (`a756697`) | [REGRESSION_HISTORY.md](../evaluation/REGRESSION_HISTORY.md#change-chg-003-hybrid-bm25--dense-reciprocal-rank-fusion-vd-f003) |
+| [VD-F004](#vd-f004-incorrect-contradiction-predictions) | False contradiction predictions across unrelated and bounded-evidence windows | `claim_relevance.py` + `nli_provider.py` | High | **Investigating** *(2/4 fixed via `6b5d790`; 2 NLI errors remain)* | [REGRESSION_HISTORY.md](../evaluation/REGRESSION_HISTORY.md) |
+| [VD-F005](#vd-f005-compound-claim-verification-weaknesses) | Compound claim decomposition and coverage failures | `claim_decomposer.py` + `evidence_retrieval.py` | Medium | **Verified** *(partial — `4/6` split)* (`bd584d6`) | [REGRESSION_HISTORY.md](../evaluation/REGRESSION_HISTORY.md#change-chg-004-conservative-antecedent-resolution-in-compound-claims-vd-f005) |
 
 ---
 

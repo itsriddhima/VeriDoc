@@ -55,16 +55,29 @@ flowchart LR
 
 ---
 
-## Evaluation Snapshot (Diagnostic, Not Production)
+## Evaluation Snapshot (Diagnostic 60-Claim Synthetic Benchmark)
 
-On the **60-claim synthetic diagnostic benchmark** (`b8d1847` base commit, `experimental_m1_6` policy):
+On the **60-claim synthetic diagnostic benchmark** (`experimental_m1_6` policy, `cross-encoder/nli-MiniLM2-L6-H768`):
 
-| Run | Accuracy | Macro-F1 | False `SUPPORTED` | False `CONTRADICTED` | Correct Abstention |
-|---|---:|---:|---:|---:|---:|
-| Baseline (`b8d1847`) | 46.7% (`28/60`) | 44.6% | 0.0% (`0/39`) | 10.3% (`4/39`) | 88.9% (`16/18`) |
-| After `ADR-007` fix *(uncommitted)* | 48.3% (`29/60`) | 46.5% | 0.0% (`0/39`) | 10.3% (`4/39`) | 88.9% (`16/18`) |
+| Run | Accuracy | Macro-F1 | `CONTRADICTED` P | False `SUPPORTED` | False `CONTRADICTED` | Irrelevant Kept | Compound Split |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Baseline (`b8d1847`) | 46.7% (`28/60`) | 44.6% | 63.6% | 0.0% (`0/39`) | 10.3% (`4/39`) | 32.6% (`30/92`) | 16.7% (`1/6`) |
+| `VD-F001` (`dc5c181`) | 48.3% (`29/60`) | 46.5% | 66.7% | 0.0% (`0/39`) | 10.3% (`4/39`) | 32.6% (`30/92`) | 16.7% (`1/6`) |
+| `VD-F002` (`6b5d790`) | 48.3% (`29/60`) | 47.0% | **80.0%** | 0.0% (`0/39`) | **5.1% (`2/39`)** | **7.7% (`4/52`)** | 16.7% (`1/6`) |
+| `VD-F003` (`a756697`) | 48.3% (`29/60`) | 47.0% | **80.0%** | 0.0% (`0/39`) | **5.1% (`2/39`)** | 10.3% (`6/58`) | 16.7% (`1/6`) |
+| **`VD-F005` (`bd584d6`)** | **48.3% (`29/60`)** | **47.0%** | **80.0%** | **0.0% (`0/39`)** | **5.1% (`2/39`)** | 15.4% (`10/65`) | **66.7% (`4/6`)** |
 
-> **Important distinction:** End-to-end diagnostic accuracy (`48.3%`) is **not** production performance and is distinct from isolated model-level NLI accuracy. A previously referenced `85.22%` MiniLM model-level figure was **not** located in the inspected repository result files (`benchmarks/results/nli/minilm.json` records `pending_dataset`).
+### V1 Improvements Summary
+
+| Component | Original issue | V1 correction | Evidence of improvement |
+|---|---|---|---|
+| Arithmetic reasoning | Same-window `1.18 < 1.04` overridden by `E=0.956` | Same-window contradiction precedence (`dc5c181`) | `SB-C4` fixed; `0` regressions |
+| Evidence relevance | Entity=2.0 + 50% cliff admitted unrelated windows; permissive focusing | Smooth IDF weighting + strict-subset focusing (`6b5d790`) | False contradictions **-50%** (`4 → 2`); irrelevant windows **-86.7%** (`30 → 4`) |
+| Retrieval | Dense-only `top_k=5` missed 4 target chunks | Hybrid BM25 + Dense RRF (`a756697`) | Chunk `R@5` **`78.1% → 87.5%`**, `MRR` **`0.683 → 0.748`** (`+0.15 ms` BM25) |
+| Contradiction reasoning | 4 false contradictions (2 relevance, 2 NLI) | 2 fixed via relevance (`6b5d790`); 2 NLI errors remain | `CONTRADICTED` precision **`63.6% → 80.0%`** |
+| Compound claims | Unresolved `they`/`their`/`its` blocked splitting | Conservative antecedent resolution (`bd584d6`) | Decomposition **`16.7% → 66.7%`** (`4×` gain) |
+
+> **Important distinction:** End-to-end diagnostic accuracy (`48.3%`) is **not** production performance and is distinct from isolated model-level NLI accuracy. Full backend suite: **`662 passed, 8 skipped, 0 failed`**.
 
 ---
 

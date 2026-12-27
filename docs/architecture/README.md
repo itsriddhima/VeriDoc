@@ -9,7 +9,8 @@ not a guarantee that uncommitted work has shipped.
 
 | Document | Purpose |
 |---|---|
-| [System architecture](system-architecture.md) | Components, data flow, storage boundaries, failure handling, and security gaps |
+| [Current architecture](ARCHITECTURE.md) | Implemented verification pipeline (`b8d1847` snapshot) and links to engineering/evaluation docs |
+| [System architecture](system-architecture.md) | Components, data flow, storage boundaries, failure handling, and security gaps (13 Dec 2026 audit) |
 | [V1 workflows](v1-workflow.md) | Locked automated-revision path and manual fallback, with current implementation gaps |
 | [Implementation status](implementation-status.md) | Feature-by-feature status, evidence, and latest test result |
 
@@ -27,6 +28,7 @@ implemented. `Proposed` means the decision still requires review.
 | [ADR-004](decisions/ADR-004-provider-agnostic-design.md) | Provider-agnostic generation | Accepted |
 | [ADR-005](decisions/ADR-005-zero-cost-constraint.md) | Zero-cost V1 constraint | Accepted |
 | [ADR-006](decisions/ADR-006-model-selection.md) | Model benchmarking and selection | Proposed |
+| [ADR-007](decisions/ADR-007-arithmetic-precedence.md) | Same-window deterministic arithmetic precedence over NLI entailment | Accepted *(uncommitted)* |
 
 ## Status vocabulary
 

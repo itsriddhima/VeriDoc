@@ -61,6 +61,20 @@ _WORD_QTY_RE = re.compile(
     re.IGNORECASE,
 )
 _YEAR_RE = re.compile(r"(?:19|20)\d{2}")
+_MONTH_PATTERN = (
+    r"(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|"
+    r"Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|"
+    r"Dec(?:ember)?)\.?"
+)
+_DATE_RE = re.compile(
+    rf"(?:"
+    rf"\b(?:19|20)\d{{2}}[-/](?:0?[1-9]|1[0-2])[-/](?:0?[1-9]|[12]\d|3[01])\b"
+    rf"|\b(?:0?[1-9]|[12]\d|3[01])[-/](?:0?[1-9]|[12]\d|3[01])[-/](?:19|20)\d{{2}}\b"
+    rf"|\b{_MONTH_PATTERN}\s+(?:0?[1-9]|[12]\d|3[01])(?:st|nd|rd|th)?,?\s+(?:19|20)\d{{2}}\b"
+    rf"|\b(?:0?[1-9]|[12]\d|3[01])(?:st|nd|rd|th)?\s+{_MONTH_PATTERN},?\s+(?:19|20)\d{{2}}\b"
+    rf")",
+    re.IGNORECASE,
+)
 
 _NEGATION_RE = re.compile(
     r"\b(?:not|no|never|none|neither|nor|cannot|without|nobody|nothing|"
@@ -223,6 +237,11 @@ _COMPARATOR_RE = re.compile(
     r"lower|less|smaller|below|cheaper|fewer)\s+than\b",
     re.IGNORECASE,
 )
+_PCT_OF_WHOLE_RE = re.compile(
+    r"^\s*\d[\d,]*(?:\.\d+)?\s*(?:%|percent\b)\s+of\b",
+    re.IGNORECASE,
+)
+_CLAUSE_SEP_RE = re.compile(r"[,;:.?!]")
 _SUBTRACT_RE = re.compile(r"\b(?:after subtracting|minus|less|net of)\b", re.IGNORECASE)
 _ADD_RE = re.compile(r"\b(?:plus|sum of|adding|added to)\b", re.IGNORECASE)
 _GREATER = {"higher", "greater", "larger", "bigger", "more", "above", "exceed", "exceeds"}
@@ -257,8 +276,25 @@ def _grounded_window(
     return None
 
 
-def _nonidentifier(quantities: Sequence[Quantity]) -> list[Quantity]:
-    return [q for q in quantities if not q.is_year_like()]
+def _date_spans(text: str) -> list[tuple[int, int]]:
+    """Return character spans belonging to calendar dates in ``text``."""
+    return [m.span() for m in _DATE_RE.finditer(text)]
+
+
+def _overlaps_any(q: Quantity, spans: Sequence[tuple[int, int]]) -> bool:
+    return any(q.start < end and start < q.end for start, end in spans)
+
+
+def _nonidentifier(
+    quantities: Sequence[Quantity],
+    text: str | None = None,
+) -> list[Quantity]:
+    date_spans = _date_spans(text) if text is not None else ()
+    return [
+        q
+        for q in quantities
+        if not q.is_year_like() and not _overlaps_any(q, date_spans)
+    ]
 
 
 def evaluate_arithmetic_claim(
@@ -273,7 +309,7 @@ def evaluate_arithmetic_claim(
     """
     if not windows:
         return None
-    quantities = _nonidentifier(extract_quantities(claim_text))
+    quantities = _nonidentifier(extract_quantities(claim_text), claim_text)
 
     # 1. "A ... more than K times ... B"
     m = _MULTIPLIER_RE.search(claim_text)
@@ -315,12 +351,20 @@ def evaluate_arithmetic_claim(
         after_all = [q for q in quantities if q.start >= cm.end()]
         if before and after_all:
             a = before[-1]
-            gap = claim_text[a.end:cm.start()].strip(" ,()")
-            same_kind = [q for q in after_all if q.kind == a.kind]
-            # A quantity directly followed by the comparator is a *difference*
-            # ("18.0 C higher than ..."), not an operand: abstain.
-            if gap and same_kind:
-                b = same_kind[0]
+            b = after_all[0]
+            raw_gap = claim_text[a.end:cm.start()]
+            gap = raw_gap.strip(" ,()")
+            # Abstain when:
+            # - a quantity directly precedes the comparator ("18.0 C higher than ...")
+            # - a clause separator sits between `a` and the comparator
+            # - the comparator introduces a percentage-of-whole threshold ("more than 70% of 642")
+            # - the immediately following operand has a different unit/kind (never skip past it)
+            if (
+                gap
+                and not _CLAUSE_SEP_RE.search(raw_gap)
+                and not _PCT_OF_WHOLE_RE.match(claim_text[cm.end():])
+                and b.kind == a.kind
+            ):
                 da, db = _decimal(a), _decimal(b)
                 wid = _grounded_window([a, b], windows)
                 if da is not None and db is not None and wid is not None:

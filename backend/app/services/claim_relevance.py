@@ -109,6 +109,11 @@ _PAGE_LINE_RE = re.compile(r"\bpage\s+\d+(?:\s+of\s+\d+)?\s*$", re.IGNORECASE)
 _INLINE_SECTION_HEADING_RE = re.compile(
     r"(?<=[.!?])\s+(?=\d{1,2}\.\d{1,2}\s+[A-Z])"
 )
+_NEGATION_OR_EXCEPTION_RE = re.compile(
+    r"\b(?:not|no|never|none|neither|nor|cannot|except|exempt|ineligible|"
+    r"prohibit\w*|without)\b",
+    re.IGNORECASE,
+)
 
 
 @dataclass(frozen=True)
@@ -332,7 +337,16 @@ def _assess(
         ubiquitous = {
             t for t, c in df.items() if c / n_sentences >= UBIQUITOUS_DOCUMENT_FREQUENCY
         }
-    weights = {t: w for t, w in anchors.terms.items() if t not in ubiquitous}
+        # Smooth IDF weighting down-weights document-common terms (such as a
+        # fiscal year or entity name appearing in 20–45% of sentences) relative
+        # to rare discriminating claim anchors without a hard frequency cliff.
+        weights = {
+            t: w * math.log((n_sentences + 1.0) / (df.get(t, 0) + 1.0))
+            for t, w in anchors.terms.items()
+            if t not in ubiquitous
+        }
+    else:
+        weights = {t: w for t, w in anchors.terms.items() if t not in ubiquitous}
     total_weight = sum(weights.values())
     ordered_terms = tuple(sorted(weights))
 
@@ -427,12 +441,23 @@ def _focus_window(
     dropped: list[int] = []
     if len(parts) > 1:
         part_indices = win.sentence_indices if exact_mapping else tuple(range(len(parts)))
-        for sent_index, part in zip(part_indices, parts):
-            if any(t in weights for t in term_set(part)):
-                kept_idx.append(sent_index)
-                kept_text.append(part.strip())
-            else:
+        part_matches = [
+            {t for t in weights if t in term_set(part)}
+            for part in parts
+        ]
+        for sent_index, part, matched in zip(part_indices, parts, part_matches):
+            if not matched:
                 dropped.append(sent_index)
+                continue
+            # Drop neighbouring sentences whose matched claim anchors are a strict
+            # subset of another sentence in the same window (they add zero unique
+            # claim anchors), unless the sentence carries a negation/exception cue.
+            is_strict_subset = any(matched < other for other in part_matches)
+            if is_strict_subset and not _NEGATION_OR_EXCEPTION_RE.search(part):
+                dropped.append(sent_index)
+                continue
+            kept_idx.append(sent_index)
+            kept_text.append(part.strip())
 
     if dropped and kept_idx:
         new_text = " ".join(kept_text)

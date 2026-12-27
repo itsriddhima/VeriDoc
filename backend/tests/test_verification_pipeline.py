@@ -393,22 +393,24 @@ def test_provenance_preservation_end_to_end() -> None:
     svc = _make_service([p], lambda c, i: _nli_scores(0.93, 0.02, 0.05))
     res = svc.verify_text("Beta happened in 2025.")
     items = res.claims[0].atomic_claims[0].evidence_items
-    assert len(items) == len(expected_windows) == 2
-
-    for rec, win in zip(items, expected_windows):
-        assert rec.window_id == win.window_id
-        assert rec.parent_evidence_id == parent_ev.evidence_id
-        assert rec.source_type == "pdf"
-        assert rec.source_id == "doc-prov-99"
-        assert rec.chunk_index == 3
-        assert rec.sentence_indices == list(win.sentence_indices)
-        assert rec.retrieval_score == pytest.approx(0.876)
-        assert rec.locator is not None
-        assert rec.locator["page_number"] == 7
-        assert rec.locator["strategy"] == "window_2"
-        assert rec.nli_label is NLILabel.ENTAILMENT
-        assert rec.model_id == FakeNLIProvider.model_id
-        assert rec.model_revision == FakeNLIProvider.model_revision
+    # Strict-subset focusing drops the neighbouring sentences ("Alpha ... 2024.",
+    # "Gamma ... 2026.") that match only the shared verb "happened", and the
+    # pipeline deduplicates the two identical focused windows into one record.
+    assert len(items) == 1
+    rec = items[0]
+    assert rec.parent_evidence_id == parent_ev.evidence_id
+    assert rec.source_type == "pdf"
+    assert rec.source_id == "doc-prov-99"
+    assert rec.chunk_index == 3
+    assert rec.retrieval_score == pytest.approx(0.876)
+    assert rec.locator is not None
+    assert rec.locator["page_number"] == 7
+    assert rec.locator["strategy"] == "window_2_focused"
+    assert rec.text == "Beta happened in 2025."
+    assert rec.nli_label is NLILabel.ENTAILMENT
+    assert rec.model_id == FakeNLIProvider.model_id
+    assert rec.model_revision == FakeNLIProvider.model_revision
+    assert len(expected_windows) == 2
 
 
 def test_api_verify_endpoint_success_and_error_mapping() -> None:

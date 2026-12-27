@@ -472,3 +472,106 @@ Implement the persistent evidence-management foundation for VeriDoc: database-ba
 - URL fetching, website crawling, NLI verification, and claim-run persistence endpoints are out of scope for M1.
 - No re-indexing HTTP endpoint is exposed yet (implemented at the `DocumentService` layer).
 - On Windows, FastAPI `TestClient` tests require running outside the terminal sandbox due to `socketpair` restrictions.
+
+---
+
+## 27 December 2026: P0 Arithmetic Operand Binding Fix
+
+**Status:** Implemented, tested, committed, and pushed.
+**Commit:** `3fd87b1d4ec4b205adcd7f5332aa48838cc3d343` (`fix(arithmetic): prevent invalid operand binding`)
+**Author Date:** `2026-12-27 23:00:30 +0530`
+
+### Problem Statement
+The arithmetic reasoning layer could bind an invalid numeric token from a claim (specifically the day component of a calendar date) to a comparative operator, skip an incompatible percentage operand, and emit a fabricated contradiction.
+
+### Original Failure Example (`KR-N2`)
+Claim: *"Across Kestrel Robotics' three operating sites as of January 1, 2026, more than 70% of the company's 642 active personnel are based at the Portland headquarters."*
+
+- **Before P0 (Exp02 baseline `c900354`):** Both MiniLM and DeBERTa FP32 produced `CONTRADICTED` via `ARITHMETIC_CONTRADICTION DET=1.0 > 642.0->CONTRADICTED` (right label for the wrong reason).
+- **After P0 (verified replay):** The fabricated `1.0 > 642.0` contradiction is eliminated. MiniLM returns `INSUFFICIENT_EVIDENCE` (`All retrieved evidence was neutral toward the claim.`); DeBERTa FP32 returns `INSUFFICIENT_EVIDENCE` (`Entailment was predicted but withheld by a deterministic guard (NUMERIC_QUANTITY_NOT_IN_EVIDENCE); no trusted support remains.`).
+
+### Root Cause
+Operand selection scanned past incompatible operands (such as percentages) and did not exclude numeric tokens overlapping calendar date spans or crossing clause separators.
+
+### Implementation Changes
+- `backend/app/services/claim_reasoning.py`: 62 lines modified (`+53/-9`) to add date-span exclusion, immediate-next-operand selection, clause-separator checks, percentage-of-whole safeguards, unit mismatch safeguards, and conservative abstention when arithmetic cannot be established.
+- `backend/tests/test_claim_reasoning.py`: 355 lines added covering operand-binding regression scenarios.
+- **Design rationale:** Immediate operand binding avoids pairing a comparative operator with an unrelated later quantity; percentage arithmetic remains unsupported and abstains conservatively rather than guessing a base/whole.
+- **Unchanged components:** NLI models, weights, thresholds, retrieval configuration, and `backend/app/services/pdf_extractor.py` (protected SHA-256 unchanged: `67D978C1A87E3654D2B9FF06D1149FC304DD7443FEDCDEB70FB227AEFC3DCFEB`).
+
+### Validation
+- Historical targeted P0 report: 136 targeted tests passed.
+- Current session verification: full targeted suite (`222 passed, 2 warnings in 5.12s`) and full backend suite (`727 passed, 8 skipped, 2 warnings in 20.23s`).
+
+---
+
+## 27 December 2026: P1 Coordination and Claim Decomposition Fix
+
+**Status:** Implemented, tested, committed, and pushed.
+**Commit:** `9e8899b60006d308fb03bca396fb92b00dc1d302` (`fix(decomposer): constrain unpunctuated coordination checks`)
+**Author Date:** `2026-12-27 23:19:25 +0530`
+
+### Problem Statement
+`_has_unresolved_coordination()` in `backend/app/services/claim_decomposer.py` generated a false `decomposition_limitation` flag for unpunctuated condition coordination, downgrading an otherwise supported claim (`SB-S1`) to `INSUFFICIENT_EVIDENCE`.
+
+### Original Failure Example (`SB-S1`)
+Claim: *"In 10-liter continuous stirred-tank bioreactors operated at 68°C and pH 8.0, CascPET-4M-DS achieved 91.4% ± 1.8% conversion of post-consumer amorphous PET film into TPA within 14 hours."*
+
+- **Root cause:** For the unpunctuated `and` between `68°C` and `pH 8.0`, the right-hand check scanned across the comma boundary and borrowed the main-clause predicate `achieved`, misclassifying two coordinated experimental conditions as unresolved clause-level coordination.
+- **Adversarial gap found during review:** An earlier draft that split blindly on `[,;]` returned an empty right conjunct for parenthetical interruptions immediately following an unpunctuated coordinator (e.g., *"The enzyme was purified and, after additional processing, characterized."*), creating a false negative.
+
+### Implementation Approach
+- `backend/app/services/claim_decomposer.py`:
+  - Extended `_CUE_RE` with optional `(?P<after_punct>,)?` to detect commas immediately after a coordinator.
+  - In `_has_unresolved_coordination()`, constrained unpunctuated coordinators to their local conjunct up to the next `[,;]` boundary, while skipping a single parenthetical interruption opened immediately after the coordinator so the resumed predicate/clause is still checked conservatively.
+  - Punctuated coordinators (e.g., `, and ...`) retain full right-side inspection.
+- `backend/tests/test_claim_decomposer.py`:
+  - Added regression tests covering `SB-S1`, coordinated prepositional objects, participial modifiers, shared-subject coordinated predicates, parenthetical interruptions (`purified and, after additional processing, characterized`), genuine independent clauses, `SB-S2`, `VM-P1`, compound-claim splitting, and empty/malformed inputs.
+  - Both parenthetical-interruption tests failed before the final fix and pass after it.
+
+### Validation
+- Baseline targeted suite (before parenthetical fix): `215 passed, 2 warnings in 3.72s`.
+- Pre-fix `test_claim_decomposer.py` (after adding Section 6 matrix): `2 failed, 72 passed in 0.38s` (both failures were parenthetical interruptions).
+- Post-fix targeted suite (`test_claim_decomposer.py`, `test_claim_extraction.py`, `test_claim_reasoning.py`, `test_arithmetic_precedence.py`, `test_verdict_aggregation.py`, `test_verification_pipeline.py`): `222 passed, 2 warnings in 5.12s`.
+- Full backend suite (`backend/.venv/Scripts/python.exe -m pytest -q`): `727 passed, 8 skipped, 2 warnings in 20.23s`.
+
+### SB-S1 Before / After (DeBERTa FP32)
+| Stage | Exp02 Baseline (`c900354`) | Replay (`9e8899b`, P0+P1) |
+|---|---|---|
+| `decomposition_limitation` | Present | `None` |
+| DeBERTa entailment | `0.9680` | `0.9680` |
+| DeBERTa contradiction | `0.0071` | `0.0071` |
+| DeBERTa neutral | `0.0249` | `0.0249` |
+| Final verdict | `INSUFFICIENT_EVIDENCE` | `SUPPORTED` |
+
+### Isolated 60-Claim Historical Benchmark Replay (Exp02 Baseline vs P0+P1)
+Replayed with `benchmarks/scripts/run_exp02_full_pipeline.py --mode full` into `benchmarks/results/2026-12-27_p1_coordination_replay/` against the isolated Qdrant copy (`benchmarks/scratch/exp02_qdrant_copy`), frozen dataset SHA-256 `b53e578119d94080bc70fa95a59d29184cfae8b6413a18d20f0df4775c93bc9d`, and unchanged `experimental_m1_6` thresholds. The original Exp02 artifacts in `benchmarks/results/2026-12-27_exp02_full_pipeline/` were not modified.
+
+| Model | Metric | Exp02 Baseline (`c900354`) | Replay (`9e8899b`, P0+P1) |
+|---|---|---:|---:|
+| MiniLM (`cross-encoder/nli-MiniLM2-L6-H768`) | Correct | 29/60 | 28/60 |
+| MiniLM | Accuracy | 48.33% | 46.67% |
+| MiniLM | Macro-F1 | 46.96% | 45.04% |
+| DeBERTa FP32 (`Xenova/DeBERTa-v3-base-mnli-fever-anli`) | Correct | 38/60 | 38/60 |
+| DeBERTa FP32 | Accuracy | 63.33% | 63.33% |
+| DeBERTa FP32 | Macro-F1 | 61.74% | 62.50% |
+
+- **Verdict transitions (vs Exp02 baseline):**
+  - MiniLM (1 transition): `KR-N2` `CONTRADICTED → INSUFFICIENT_EVIDENCE` (from P0 removing the fabricated `1.0 > 642.0` contradiction).
+  - DeBERTa FP32 (2 transitions): `KR-N2` `CONTRADICTED → INSUFFICIENT_EVIDENCE` (from P0), and `SB-S1` `INSUFFICIENT_EVIDENCE → SUPPORTED` (from P1).
+  - Note: DeBERTa net accuracy stayed `38/60 (63.33%)` because this replay evaluates `HEAD` (containing both P0 and P1) against the pre-P0 Exp02 baseline (`c900354`); P1's isolated effect is `SB-S1: INSUFFICIENT_EVIDENCE → SUPPORTED` (+1 claim, `macro_f1: 0.6174 → 0.6250`).
+- **Limitation-flag diffs:** Exactly 1 across all 60 claims for both models (`SB-S1`: limitation removed). `SB-S2` and `VM-P1` retained their conservative limitations.
+- **Evidence parity & document isolation:** `60/60` exact evidence trace parity (zero evidence diffs); `0` cross-document source mismatches (normalized UUID check).
+- **Safety metrics (DeBERTa FP32):** `false_supported`: `0/39`, `false_contradicted`: `2/39`, `correct_insufficient`: `17/18`.
+
+### Methodological Qualification & Known Limitations
+These results are based on a fixed 60-claim synthetic benchmark derived from three documents. They are benchmark-specific and do not establish generalization to unseen real-world documents.
+
+- P1 was developed in response to the `SB-S1` failure, so the `SB-S1` verdict recovery is targeted regression evidence rather than independent generalization evidence.
+- `_has_unresolved_coordination()` remains a deterministic regex heuristic (not a full syntactic parser); nested parenthetical interruptions or multi-clause constructions beyond a single leading parenthetical comma remain conservative/unhandled.
+- `SB-S2` (neutral NLI scores on expressed/purified claim) and `VM-P1` (22 evidence windows rejected as not relevant) remain `INSUFFICIENT_EVIDENCE` for reasons outside P1 scope.
+- Pre-existing unrelated local modifications (`backend/app/services/pdf_extractor.py`) and untracked benchmark/doc artifacts were left untouched and uncommitted.
+
+### Future Work
+- Address `VM-P1` evidence-relevance filtering and `SB-S2` retrieval/NLI coverage separately with dedicated evaluation sets.
+- Build an independent, out-of-sample evaluation set beyond the 60 synthetic benchmark claims before making production reliability claims.

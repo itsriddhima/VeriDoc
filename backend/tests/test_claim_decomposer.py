@@ -231,3 +231,45 @@ def test_splits_contrastive_independent_clauses(sentence, expected):
 )
 def test_preserves_temporal_and_incomplete_contrastive_clauses(sentence):
     assert decompose_sentence(sentence) == [sentence]
+
+
+def test_resolves_unambiguous_leading_pronouns_in_compound_claims():
+    # KR-P1: possessive "their" with relative clause trimmed from antecedent
+    kr_p1 = (
+        "Full-Time Regular employees who have completed 30 days of service are "
+        "eligible for the 401(k) plan, and their own salary deferrals are "
+        "immediately 100% vested."
+    )
+    assert decompose_sentence(kr_p1) == [
+        "Full-Time Regular employees who have completed 30 days of service are eligible for the 401(k) plan.",
+        "Full-Time Regular employees' own salary deferrals are immediately 100% vested.",
+    ]
+
+    # KR-P2: subject pronoun "they"
+    kr_p2 = (
+        "All full-time Kestrel Robotics employees receive an annual $2,500 "
+        "Learning & Development stipend, and they also receive 120 hours of "
+        "annual PTO during their fourth year of service."
+    )
+    assert decompose_sentence(kr_p2) == [
+        "All full-time Kestrel Robotics employees receive an annual $2,500 Learning & Development stipend.",
+        "All full-time Kestrel Robotics employees also receive 120 hours of annual PTO during their fourth year of service.",
+    ]
+
+    # VM-P2: possessive "its" after leading temporal adverbial "In FY2025, "
+    vm_p2 = (
+        "In FY2025, VerveMetrics served 1,840 total enterprise customers, and "
+        "its Net Revenue Retention decreased from 114% in FY2024 to 111% in FY2025."
+    )
+    assert decompose_sentence(vm_p2) == [
+        "In FY2025, VerveMetrics served 1,840 total enterprise customers.",
+        "VerveMetrics' Net Revenue Retention decreased from 114% in FY2024 to 111% in FY2025.",
+    ]
+
+
+def test_ambiguous_antecedent_stays_unsplit():
+    # Coordinated subjects make "their" ambiguous -> must stay unsplit.
+    ambig = (
+        "Alice and Bob completed the project, and their report was approved."
+    )
+    assert decompose_sentence(ambig) == [ambig]

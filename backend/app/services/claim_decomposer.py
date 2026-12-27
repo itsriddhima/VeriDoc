@@ -171,6 +171,22 @@ _ANAPHORIC_START = re.compile(
     r"^\s*(?:they|their|them|its|it|he|she|his|her|this|these|those|such)\b",
     re.IGNORECASE,
 )
+_RESOLVABLE_PRONOUN_RE = re.compile(
+    r"^\s*(?P<pron>they|their|its)\s+(?P<rest>.+)$",
+    re.IGNORECASE | re.DOTALL,
+)
+_LEADING_ADVERBIAL_RE = re.compile(
+    r"^\s*(?:in|on|during|for|as\s+of|at|by|from|since)\s+[^,]{1,40},\s*",
+    re.IGNORECASE,
+)
+_RELATIVE_CLAUSE_TAIL_RE = re.compile(
+    r"\s+\b(?:who|which|that)\b.*$",
+    re.IGNORECASE,
+)
+_PRONOUN_SUBJECT_START = re.compile(
+    r"^\s*(?:he|she|it|they|we|you|i|this|that|these|those)\b",
+    re.IGNORECASE,
+)
 _SUBJECT_STARTERS = frozenset(
     {"the", "a", "an", "this", "that", "these", "those", "its", "their", "his",
      "her", "our", "he", "she", "it", "they", "we", "all", "each", "every", "no"}
@@ -374,6 +390,42 @@ def _normalize_punctuation(claim: str, terminal: str) -> str:
     return f"{claim.strip().rstrip(' ,;:.!?')}{terminal}"
 
 
+def _extract_clean_subject(left: str) -> str | None:
+    """Extract an unambiguous single noun-phrase subject from ``left``."""
+    trimmed = _LEADING_ADVERBIAL_RE.sub("", left).strip()
+    pred = _find_explicit_predicate(trimmed)
+    if pred is None:
+        return None
+    subj = trimmed[: pred.start()].strip()
+    if not subj or _PRONOUN_SUBJECT_START.search(subj):
+        return None
+    # Strip trailing relative clause for cleaner possessive antecedent phrasing
+    # ("Full-Time Regular employees who have completed..." -> "Full-Time Regular employees").
+    head = _RELATIVE_CLAUSE_TAIL_RE.sub("", subj).strip()
+    candidate = head or subj
+    if "," in candidate or re.search(r"\b(?:and|or)\b", candidate, re.IGNORECASE):
+        return None
+    if len(candidate.split()) > 10:
+        return None
+    return candidate
+
+
+def _resolve_leading_pronoun(left: str, right: str) -> str | None:
+    """Conservatively resolve leading ``they``/``their``/``its`` in ``right``."""
+    match = _RESOLVABLE_PRONOUN_RE.match(right)
+    if match is None:
+        return None
+    pron = match.group("pron").lower()
+    rest = match.group("rest").strip()
+    subject = _extract_clean_subject(left)
+    if subject is None or not rest:
+        return None
+    if pron == "they":
+        return f"{subject} {rest}"
+    possessive = f"{subject}'" if subject.lower().endswith("s") else f"{subject}'s"
+    return f"{possessive} {rest}"
+
+
 def decompose_sentence(sentence: str) -> list[str]:
     """Split only a clear pair of explicitly stated factual clauses.
 
@@ -405,11 +457,14 @@ def decompose_sentence(sentence: str) -> list[str]:
     if coord == "while" and not _is_safe_contrastive_while(left, right):
         return [sentence]
 
-    # A split part that opens with an unresolved pronoun/possessive ("their own
-    # deferrals ...") would be verified as a context-free fragment, so keep the
-    # sentence whole and let the caller report the decomposition limitation.
+    # Resolve simple unambiguous leading pronouns (they/their/its) back to the
+    # left clause's subject; keep any other anaphoric start unsplit so the
+    # caller reports the decomposition limitation conservatively.
     if _ANAPHORIC_START.search(right):
-        return [sentence]
+        resolved = _resolve_leading_pronoun(left, right)
+        if resolved is None:
+            return [sentence]
+        right = resolved
 
     terminal_match = _TRAILING_PUNCTUATION.search(sentence.rstrip())
     terminal = terminal_match.group(0) if terminal_match else "."

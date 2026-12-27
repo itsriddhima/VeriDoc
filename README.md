@@ -1,8 +1,42 @@
-﻿# VeriDoc
+# VeriDoc
 
-**Know what your AI can actually prove.**
+**Evidence-grounded verification for AI-generated answers.**
+
+> **Project status:** Active development  
+> **Evaluation status:** Synthetic experiments only. No real-world or production-performance claims are made.
 
 VeriDoc independently evaluates factual claims in external AI-generated answers against user-provided source documents (PDFs and public web pages). It is an evidence-grounded verification backend—not a chatbot or document QA assistant.
+
+## Table of Contents
+
+- [Why VeriDoc](#why-veridoc)
+- [Core Verification Workflow](#core-verification-workflow)
+- [Architecture](#architecture)
+- [Verdict Semantics](#verdict-semantics)
+- [Technology Stack](#technology-stack)
+- [Evaluation Snapshot](#evaluation-snapshot)
+- [Engineering Transparency & Research Artifacts](#engineering-transparency--research-artifacts)
+- [Local Setup & Tests](#local-setup--tests)
+- [Key API Endpoints](#key-api-endpoints)
+- [Engineering Principles](#engineering-principles)
+- [Current Limitations](#current-limitations)
+- [Roadmap](#roadmap)
+- [Research Foundations](#research-foundations)
+- [Contributing](#contributing)
+- [License](#license)
+
+---
+
+## Why VeriDoc
+
+AI-generated responses can contain unsupported statements, incorrect details, or claims that conflict with supplied source material. Semantic similarity alone cannot establish whether a source actually supports a claim.
+
+VeriDoc combines:
+- Evidence retrieval (source-scoped)
+- Natural Language Inference (NLI)
+- Deterministic checks for selected numerical, negation, and arithmetic cases
+
+The goal is to connect each verdict to inspectable, page- and window-level source provenance while defaulting to conservative abstention when evidence is missing or conflicting.
 
 ---
 
@@ -10,18 +44,10 @@ VeriDoc independently evaluates factual claims in external AI-generated answers 
 
 1. **Ingest evidence:** Upload PDFs or submit public HTTP(S) URLs. Extracted pages are stored in SQLite and indexed into local Qdrant using Ollama embeddings.
 2. **Extract & decompose claims:** Split an AI-generated response into sentence candidates and (where supported) atomic sub-claims.
-3. **Retrieve evidence:** Run source-scoped dense retrieval (`top_k=5`) against Qdrant.
-4. **Window & filter:** Build `window_2` sentence windows and apply relevance filtering prior to NLI.
+3. **Retrieve evidence:** Run source-scoped hybrid BM25 + dense RRF retrieval (`top_k=5`) against Qdrant.
+4. **Window & filter:** Build `window_2` sentence windows and apply IDF-weighted relevance filtering and strict-subset focusing prior to NLI.
 5. **Score & reason:** Evaluate kept windows with local CPU NLI (`cross-encoder/nli-MiniLM2-L6-H768`, ONNX) and deterministic single-window arithmetic checks.
-6. **Aggregate verdict:** Emit a conservative verdict with window-level provenance.
-
-### Verdict Semantics
-
-| Verdict | Meaning |
-|---|---|
-| `SUPPORTED` | Decisive entailment evidence supports the claim without unresolved conflict. |
-| `CONTRADICTED` | Decisive contradiction evidence or grounded arithmetic refutes the claim. |
-| `INSUFFICIENT_EVIDENCE` | Default conservative abstention when evidence is missing, weak, neutral, or conflicting. |
+6. **Aggregate verdict:** Emit a conservative, conflict-aware verdict with window-level provenance.
 
 ---
 
@@ -34,8 +60,8 @@ flowchart LR
     Ingest --> Qdrant[(Local Qdrant)]
     Client -->|Response + Source IDs| Verify["POST /api/v1/verify"]
     Verify --> Extract["Claim Extraction & Decomposition"]
-    Extract --> Ret["Dense Retrieval (Ollama nomic-embed-text)"]
-    Ret --> Win["Windowing + Relevance Filter"]
+    Extract --> Ret["Hybrid Retrieval (BM25 + Dense RRF)"]
+    Ret --> Win["Windowing + IDF Relevance Filter"]
     Win --> NLI["ONNX NLI (MiniLM)"]
     Win --> Arith["Arithmetic Reasoning"]
     NLI --> Agg["Conflict-Aware Aggregation"]
@@ -45,19 +71,40 @@ flowchart LR
 
 ---
 
-## Technology Stack
+## Verdict Semantics
 
-- **Backend API:** Python, FastAPI, Pydantic, SQLAlchemy 2.x, Alembic, SQLite
-- **Retrieval & Embeddings:** Local Qdrant, Ollama (`nomic-embed-text`, 768-dim)
-- **Verification / NLI:** ONNX Runtime (`cross-encoder/nli-MiniLM2-L6-H768`, CPU float32)
-- **PDF & Web Extraction:** `pypdf` (with uncommitted table-extraction work in `pdf_extractor.py`), `WebFetcher`, `HTMLExtractor`
-- **Not yet in repository:** Frontend UI, browser extension, automated answer revision, authentication/authorization.
+| Verdict | Meaning |
+|---|---|
+| `SUPPORTED` | Decisive entailment evidence supports the claim without unresolved conflict. |
+| `CONTRADICTED` | Decisive contradiction evidence or grounded arithmetic refutes the claim. |
+| `INSUFFICIENT_EVIDENCE` | Default conservative abstention when evidence is missing, weak, neutral, or conflicting. |
+
+**Interpretation Rules**
+- Verdicts describe consistency with the **selected documents**, not universal factual truth.
+- `INSUFFICIENT_EVIDENCE` does **not** mean that a claim is false.
+- Missing evidence must not be presented as proof of falsity.
 
 ---
 
-## Evaluation Snapshot (Diagnostic 60-Claim Synthetic Benchmark)
+## Technology Stack
 
-On the **60-claim synthetic diagnostic benchmark** (`experimental_m1_6` policy, `cross-encoder/nli-MiniLM2-L6-H768`):
+| Layer | Technology |
+|---|---|
+| Backend API | Python 3.11, FastAPI, Pydantic |
+| Persistence & migrations | SQLite, SQLAlchemy 2.x, Alembic |
+| Retrieval & embeddings | Local Qdrant, Ollama (`nomic-embed-text`, 768-dim), BM25 + RRF |
+| Verification / NLI | ONNX Runtime (`cross-encoder/nli-MiniLM2-L6-H768`, CPU float32) |
+| PDF & web extraction | `pypdf`, `WebFetcher`, `HTMLExtractor` *(in-progress table-extraction work kept uncommitted in `pdf_extractor.py`)* |
+
+*Not yet in repository:* Frontend UI, browser extension, automated answer revision, authentication/authorization, OCR for scanned PDFs.
+
+---
+
+## Evaluation Snapshot
+
+> **Scope note:** All figures below come from **synthetic experiments** and are **not** real-world or production-performance claims. End-to-end diagnostic accuracy is distinct from isolated model-level NLI accuracy.
+
+### End-to-End Diagnostic Benchmark (`N = 60` Synthetic Claims, `experimental_m1_6` Policy)
 
 | Run | Accuracy | Macro-F1 | `CONTRADICTED` P | False `SUPPORTED` | False `CONTRADICTED` | Irrelevant Kept | Compound Split |
 |---|---:|---:|---:|---:|---:|---:|---:|
@@ -77,24 +124,26 @@ On the **60-claim synthetic diagnostic benchmark** (`experimental_m1_6` policy, 
 | Contradiction reasoning | 4 false contradictions (2 relevance, 2 NLI) | 2 fixed via relevance (`6b5d790`); 2 NLI errors remain | `CONTRADICTED` precision **`63.6% → 80.0%`** |
 | Compound claims | Unresolved `they`/`their`/`its` blocked splitting | Conservative antecedent resolution (`bd584d6`) | Decomposition **`16.7% → 66.7%`** (`4×` gain) |
 
-> **Important distinction:** End-to-end diagnostic accuracy (`48.3%`) is **not** production performance and is distinct from isolated model-level NLI accuracy. Full backend suite: **`662 passed, 8 skipped, 0 failed`**.
+### Controlled NLI Experiment 01 (Frozen Evidence, `N = 60`)
+
+Comparing `cross-encoder/nli-MiniLM2-L6-H768` vs. `Xenova/DeBERTa-v3-base-mnli-fever-anli` (FP32 ONNX) on the exact frozen `vdf005` evidence windows (`65` claim-evidence pairs):
+- **Accuracy:** `48.3%` (`29/60`) → **`63.3%` (`38/60`)** (`+15.0 pp`, `0` regressions)
+- **Macro-F1:** `47.0%` → **`61.7%`** (`+14.7 pp`)
+- **FSR / FCR:** `0.0%` / `5.1%` → **`0.0%` / `5.1%`**
+- See [EXP01_NLI_COMPARISON.md](EXP01_NLI_COMPARISON.md) for full metrics, runtime/RSS profile, and blockers prior to production integration.
 
 ---
 
-## Important Limitations
+## Engineering Transparency & Research Artifacts
 
-- **NLI capability:** Small cross-encoder (`MiniLM2-L6-H768`) is the largest failure bucket (`13/32` baseline failures).
-- **Relevance gating & tables:** `39/51` expected pages survived gating; `30/92` kept windows were irrelevant; numerical/table accuracy is `1/6` (`16.7%`).
-- **Retrieval:** Dense-only `top_k=5` missed 4 target chunks where BM25 ranked #1–#3.
-- **Compound claims:** Deterministic decomposition succeeded on `1/6` (`16.7%`) compound benchmark claims.
-- **Security / ops:** No auth, authorization, OCR for scanned PDFs, or multi-tenant isolation.
+### Benchmark Audit & Experiment 01
+- [Benchmark Audit (`BENCHMARK_AUDIT.md`)](BENCHMARK_AUDIT.md)
+- [Failure Matrix (`FAILURE_MATRIX.csv`)](FAILURE_MATRIX.csv) & [Claim-Level Analysis (`CLAIM_LEVEL_ANALYSIS.csv`)](CLAIM_LEVEL_ANALYSIS.csv)
+- [Experiment 01: MiniLM vs. DeBERTa FP32 (`EXP01_NLI_COMPARISON.md`)](EXP01_NLI_COMPARISON.md)
+- [Experiment Roadmap (`EXPERIMENT_ROADMAP.md`)](EXPERIMENT_ROADMAP.md)
+- [Real-World Evaluation Plan (`REAL_WORLD_EVALUATION_PLAN.md`)](REAL_WORLD_EVALUATION_PLAN.md)
 
----
-
-## Engineering Transparency
-
-VeriDoc maintains an evidence-based engineering record directly in this repository:
-
+### Architecture, Engineering & Evaluation Docs
 - [Architecture Overview](docs/architecture/ARCHITECTURE.md) & [ADRs (`ADR-001`–`ADR-007`)](docs/architecture/README.md#architecture-decision-records)
 - [Failure Registry (`FAILURE_ANALYSIS.md`)](docs/engineering/FAILURE_ANALYSIS.md)
 - [Known Limitations (`KNOWN_LIMITATIONS.md`)](docs/engineering/KNOWN_LIMITATIONS.md)
@@ -106,7 +155,17 @@ VeriDoc maintains an evidence-based engineering record directly in this reposito
 
 ---
 
-## Setup & Tests
+## Local Setup & Tests
+
+### Prerequisites
+
+| Requirement | Purpose |
+|---|---|
+| Python 3.11 | Backend runtime |
+| [Ollama](https://ollama.com/) | Local embedding-model runtime (`ollama pull nomic-embed-text`) |
+| [Qdrant](https://qdrant.tech/) | Vector storage and retrieval |
+
+### Running Tests
 
 ```powershell
 # Run backend tests using the dedicated virtual environment
@@ -116,13 +175,69 @@ backend\.venv\Scripts\python.exe -m pytest backend\tests -q
 backend\.venv\Scripts\python.exe -m pytest backend\tests\test_arithmetic_precedence.py backend\tests\test_verification_pipeline.py -q
 ```
 
-### Key API Endpoints
+FastAPI interactive documentation is typically available at `http://localhost:8000/docs` when the backend is running.
+
+---
+
+## Key API Endpoints
 
 - `GET /health`
 - `POST /api/v1/documents`, `GET /api/v1/documents/{document_id}`, `DELETE /api/v1/documents/{document_id}`, `POST /api/v1/documents/{document_id}/retrieve`
 - `POST /api/v1/claims/extract`
 - `POST /api/v1/verify`
 - `/api/v1/web-sources`
+
+Consult the running OpenAPI schema for request/response models, validation rules, and error details.
+
+---
+
+## Engineering Principles
+
+| Principle | Engineering Requirement |
+|---|---|
+| Independent verification | Keep verification separate from the system that generated the answer. |
+| Evidence before verdicts | Assess claims against retrieved source passages, not similarity scores alone. |
+| Conservative decisions | Abstain when evidence does not justify a stronger verdict. |
+| Traceability | Preserve the relationship between claims, evidence, and source documents. |
+| Isolation | Scope retrieval to the documents selected for verification. |
+| Testable components | Keep extraction, retrieval, inference, and verdict logic separable. |
+
+---
+
+## Current Limitations
+
+- **NLI capability:** Small cross-encoder (`MiniLM2-L6-H768`) is the primary failure bucket (`17/31` errors in `vdf005` as earliest failure stage).
+- **Table extraction & numerical reasoning:** Flattened tables lose column-header binding and multi-row claims fail single-row relevance gating (`1/6` table/numeric accuracy, including an accidental pass on `KR-N2` via `1.0 > 642.0`).
+- **Context binding:** Evidence chunks omit document-level entity/subject headers (leaving `VM-S1..S5` neutral on both MiniLM and DeBERTa).
+- **Evaluation generalization:** Current benchmark is small (`N = 60`) and synthetic; real-world PDF evaluation is planned in [REAL_WORLD_EVALUATION_PLAN.md](REAL_WORLD_EVALUATION_PLAN.md).
+- **Security / ops:** No authentication, authorization, OCR for scanned PDFs, or multi-tenant isolation.
+
+---
+
+## Roadmap
+
+- [ ] Evaluate DeBERTa-v3-base FP32 end-to-end (with `tokenizer_config.json` resolved) on an independent real-world PDF dev split.
+- [ ] Complete and evaluate structured PDF table extraction + column/row binding.
+- [ ] Fix strict arithmetic operand binding (`KR-N2`) and numeric-bound checks.
+- [ ] Test document-level entity/subject header injection and adjacent-sentence windowing.
+- [ ] Expand evaluation with larger, independently annotated real-world PDF datasets.
+- [ ] Build a browser-based verification interface and explore browser-extension integration.
+
+---
+
+## Research Foundations
+
+| Paper / Resource | Relevance |
+|---|---|
+| [FEVER: a Large-scale Dataset for Fact Extraction and VERification](https://aclanthology.org/N18-1074/) | Fact verification dataset and task formulation. |
+| [Evidence Retrieval is Almost All You Need for Fact Verification](https://aclanthology.org/2024.findings-acl.551/) | Evidence retrieval for fact verification. |
+| [From Relevance to Utility: Evidence Retrieval with Feedback for Fact Verification](https://aclanthology.org/2023.findings-emnlp.422/) | Evidence utility and retrieval feedback. |
+| [Evidence Retrieval for Fact Verification using Multi-stage Reranking](https://aclanthology.org/2024.findings-emnlp.428/) | Multi-stage evidence reranking. |
+| [RAGTruth](https://aclanthology.org/2024.acl-long.585/) | Hallucination evaluation in retrieval-augmented generation. |
+| [ARES](https://arxiv.org/abs/2311.09476) | Automated evaluation of retrieval-augmented generation. |
+| [RAGChecker](https://arxiv.org/abs/2408.08067) | Fine-grained diagnostics for RAG systems. |
+
+*These references provide research context; their methods should not be assumed to be implemented in VeriDoc unless reflected in the codebase.*
 
 ---
 
@@ -131,4 +246,11 @@ backend\.venv\Scripts\python.exe -m pytest backend\tests\test_arithmetic_precede
 1. Verify claims against actual code, diffs, tests, and benchmark JSON outputs.
 2. Register meaningful failures in [FAILURE_ANALYSIS.md](docs/engineering/FAILURE_ANALYSIS.md) instead of hiding them.
 3. Record material design choices as a new sequential `ADR-NNN` under `docs/architecture/decisions/`.
-4. Never commit private PDFs, `.env` files, secrets, model weights, SQLite databases, or Qdrant runtime data.
+4. For substantial changes, open an issue describing the problem and proposed approach before submitting a PR.
+5. Never commit private PDFs, `.env` files, secrets, model weights, SQLite databases, or Qdrant runtime data.
+
+---
+
+## License
+
+No license information is asserted here. Add the applicable license section once a license has been selected and committed to the repository.

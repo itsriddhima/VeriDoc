@@ -1,0 +1,10 @@
+failure_stage,primary_count,primary_pct_of_31_errors,primary_pct_of_60_claims,secondary_count,primary_claim_ids,secondary_claim_ids
+PDF extraction,4,12.9,6.7,6,"VM-C1, VM-C5, VM-N2, VM-P2","KR-N1, KR-P2, SB-N1, SB-N2, SB-P2, VM-N1"
+Retrieval,0,0.0,0.0,2,,"KR-P2, VM-P1"
+Relevance filtering,7,22.6,11.7,2,"KR-N1, KR-P2, KR-S3, SB-N1, SB-N2, SB-P2, VM-N1","KR-S4, VM-P1"
+NLI classification,17,54.8,28.3,7,"KR-C1, KR-C2, KR-C3, KR-C4, KR-P1, SB-C2, SB-I3, SB-S1, SB-S2, SB-S3, VM-C3, VM-I1, VM-S1, VM-S2, VM-S3, VM-S4, VM-S5","KR-P2, KR-S4, SB-S5, VM-C1, VM-C5, VM-N2, VM-P2"
+Claim decomposition,1,3.2,1.7,3,VM-P1,"SB-S1, SB-S2, VM-S5"
+Verdict aggregation,0,0.0,0.0,8,,"KR-C4, KR-N1, SB-C2, SB-N1, SB-N2, SB-S1, VM-N1, VM-N2"
+Ground-truth or annotation ambiguity,0,0.0,0.0,0,,
+Other / unresolved,2,6.5,3.3,1,"KR-S4, SB-S5",KR-S3
+TOTAL INCORRECT,31,100.0,51.7,29,,

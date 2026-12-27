@@ -1,0 +1,826 @@
+{
+  "experiment": "EXP01_NLI_COMPARISON",
+  "trace_source": "benchmarks/results/v1_experiments/vdf005_compound/vdf005_compound_predictions.json",
+  "dataset_sha256": "b53e578119d94080bc70fa95a59d29184cfae8b6413a18d20f0df4775c93bc9d",
+  "total_claims": 60,
+  "claims_with_evidence": 43,
+  "claims_without_evidence": 17,
+  "total_pairs": 65,
+  "policy_profile_primary": "experimental_m1_6",
+  "policy_thresholds": {
+    "min_decisive_probability": 0.5,
+    "min_entailment_probability": 0.8,
+    "min_contradiction_probability": 0.75,
+    "min_conflict_probability": 0.6,
+    "min_supporting_sources": 1
+  },
+  "minilm_parity_check": {
+    "max_abs_prob_diff": 0.0,
+    "label_mismatches": 0
+  },
+  "models": {
+    "minilm": {
+      "model_key": "minilm",
+      "short_name": "minilm_l6_fp32",
+      "model_id": "cross-encoder/nli-MiniLM2-L6-H768",
+      "revision": "b95119ce93d3e065de6214e38cd4a97b0f2f2c6d",
+      "onnx_rel": "onnx/model.onnx",
+      "onnx_size_mb": 313.43,
+      "onnx_sha256": "807d33fffefd95ad60e2a91f54eed50a92aa53c077945a6842bb587a49a3fdf3",
+      "model_type": "roberta",
+      "id2label": {
+        "0": "contradiction",
+        "1": "entailment",
+        "2": "neutral"
+      },
+      "pad_token_id": 1,
+      "max_position_embeddings": 514,
+      "has_tokenizer_config": true,
+      "tokenizer_config_model_max_length": 512,
+      "effective_max_length": 512,
+      "accepts_token_type_ids": false,
+      "batch_size": 8,
+      "num_threads": 4,
+      "load_ms": 1774.7,
+      "memory_mb": {
+        "rss_before_load": 61.03,
+        "rss_after_load": 400.57,
+        "rss_after_run": 428.06,
+        "delta_load": 339.54,
+        "delta_total": 367.03,
+        "peak_rss_sampled": 428.18
+      },
+      "latency_ms": {
+        "total_nli_ms": 8834.0,
+        "pair_batch_mean_ms": 135.91,
+        "pair_batch_p50_ms": 131.56,
+        "pair_batch_p95_ms": 214.18,
+        "atomic_call_mean_ms": 196.31,
+        "atomic_call_p50_ms": 145.84,
+        "atomic_call_p95_ms": 460.1,
+        "pair_unbatched_mean_ms": 132.47,
+        "pair_unbatched_p50_ms": 130.89,
+        "pair_unbatched_p95_ms": 214.16
+      },
+      "failed_inferences": 0,
+      "truncated_count": 0,
+      "total_pairs": 65
+    },
+    "deberta_fp32": {
+      "model_key": "deberta_fp32",
+      "short_name": "deberta_v3_base_mfa_fp32",
+      "model_id": "Xenova/DeBERTa-v3-base-mnli-fever-anli",
+      "revision": "72a1ce83a0144efaf828b3c3844320a61197a53d",
+      "onnx_rel": "onnx/model.onnx",
+      "onnx_size_mb": 704.35,
+      "onnx_sha256": "e57f99375329a2318d9cf67ef683e6cfcc8c3e57f313ab2f2809e0a2c93fdad4",
+      "model_type": "deberta-v2",
+      "id2label": {
+        "0": "entailment",
+        "1": "neutral",
+        "2": "contradiction"
+      },
+      "pad_token_id": 0,
+      "max_position_embeddings": 512,
+      "has_tokenizer_config": false,
+      "tokenizer_config_model_max_length": null,
+      "effective_max_length": 512,
+      "accepts_token_type_ids": false,
+      "batch_size": 8,
+      "num_threads": 4,
+      "load_ms": 5237.07,
+      "memory_mb": {
+        "rss_before_load": 61.34,
+        "rss_after_load": 1000.79,
+        "rss_after_run": 1043.27,
+        "delta_load": 939.44,
+        "delta_total": 981.92,
+        "peak_rss_sampled": 1043.36
+      },
+      "latency_ms": {
+        "total_nli_ms": 21008.03,
+        "pair_batch_mean_ms": 323.2,
+        "pair_batch_p50_ms": 309.5,
+        "pair_batch_p95_ms": 503.15,
+        "atomic_call_mean_ms": 466.85,
+        "atomic_call_p50_ms": 330.88,
+        "atomic_call_p95_ms": 1046.7,
+        "pair_unbatched_mean_ms": 301.57,
+        "pair_unbatched_p50_ms": 288.11,
+        "pair_unbatched_p95_ms": 491.73
+      },
+      "failed_inferences": 0,
+      "truncated_count": 0,
+      "total_pairs": 65
+    }
+  },
+  "pair_label_distribution": {
+    "minilm": {
+      "counts": {
+        "entailment": 11,
+        "contradiction": 14,
+        "neutral": 40
+      },
+      "rates": {
+        "entailment": 0.1692,
+        "contradiction": 0.2154,
+        "neutral": 0.6154
+      },
+      "total": 65
+    },
+    "deberta_fp32": {
+      "counts": {
+        "entailment": 13,
+        "contradiction": 18,
+        "neutral": 34
+      },
+      "rates": {
+        "entailment": 0.2,
+        "contradiction": 0.2769,
+        "neutral": 0.5231
+      },
+      "total": 65
+    }
+  },
+  "claim_metrics_60": {
+    "minilm": {
+      "exp_m1_6_with_arith": {
+        "n": 60,
+        "correct": 29,
+        "incorrect": 31,
+        "accuracy": 0.4833,
+        "macro_f1": 0.4696,
+        "weighted_f1": 0.4676,
+        "false_supported_count": 0,
+        "false_supported_denom": 39,
+        "false_supported_rate": 0.0,
+        "false_contradicted_count": 2,
+        "false_contradicted_denom": 39,
+        "false_contradicted_rate": 0.0513,
+        "correct_abstention_count": 16,
+        "correct_abstention_denom": 18,
+        "correct_abstention_rate": 0.8889,
+        "insufficient_pred_count": 45,
+        "insufficient_pred_rate": 0.75,
+        "per_class": {
+          "SUPPORTED": {
+            "precision": 1.0,
+            "recall": 0.2381,
+            "f1": 0.3846,
+            "tp": 5,
+            "fp": 0,
+            "fn": 16,
+            "support": 21,
+            "predicted_count": 5
+          },
+          "CONTRADICTED": {
+            "precision": 0.8,
+            "recall": 0.381,
+            "f1": 0.5161,
+            "tp": 8,
+            "fp": 2,
+            "fn": 13,
+            "support": 21,
+            "predicted_count": 10
+          },
+          "INSUFFICIENT_EVIDENCE": {
+            "precision": 0.3556,
+            "recall": 0.8889,
+            "f1": 0.5079,
+            "tp": 16,
+            "fp": 29,
+            "fn": 2,
+            "support": 18,
+            "predicted_count": 45
+          }
+        },
+        "confusion_matrix_labels": [
+          "SUPPORTED",
+          "CONTRADICTED",
+          "INSUFFICIENT_EVIDENCE"
+        ],
+        "confusion_matrix": [
+          [
+            5,
+            0,
+            16
+          ],
+          [
+            0,
+            8,
+            13
+          ],
+          [
+            0,
+            2,
+            16
+          ]
+        ]
+      },
+      "exp_m1_6_no_arith": {
+        "n": 60,
+        "correct": 27,
+        "incorrect": 33,
+        "accuracy": 0.45,
+        "macro_f1": 0.4281,
+        "weighted_f1": 0.4245,
+        "false_supported_count": 1,
+        "false_supported_denom": 39,
+        "false_supported_rate": 0.0256,
+        "false_contradicted_count": 2,
+        "false_contradicted_denom": 39,
+        "false_contradicted_rate": 0.0513,
+        "correct_abstention_count": 16,
+        "correct_abstention_denom": 18,
+        "correct_abstention_rate": 0.8889,
+        "insufficient_pred_count": 46,
+        "insufficient_pred_rate": 0.7667,
+        "per_class": {
+          "SUPPORTED": {
+            "precision": 0.8333,
+            "recall": 0.2381,
+            "f1": 0.3704,
+            "tp": 5,
+            "fp": 1,
+            "fn": 16,
+            "support": 21,
+            "predicted_count": 6
+          },
+          "CONTRADICTED": {
+            "precision": 0.75,
+            "recall": 0.2857,
+            "f1": 0.4138,
+            "tp": 6,
+            "fp": 2,
+            "fn": 15,
+            "support": 21,
+            "predicted_count": 8
+          },
+          "INSUFFICIENT_EVIDENCE": {
+            "precision": 0.3478,
+            "recall": 0.8889,
+            "f1": 0.5,
+            "tp": 16,
+            "fp": 30,
+            "fn": 2,
+            "support": 18,
+            "predicted_count": 46
+          }
+        },
+        "confusion_matrix_labels": [
+          "SUPPORTED",
+          "CONTRADICTED",
+          "INSUFFICIENT_EVIDENCE"
+        ],
+        "confusion_matrix": [
+          [
+            5,
+            0,
+            16
+          ],
+          [
+            1,
+            6,
+            14
+          ],
+          [
+            0,
+            2,
+            16
+          ]
+        ]
+      },
+      "legacy_050_no_arith": {
+        "n": 60,
+        "correct": 28,
+        "incorrect": 32,
+        "accuracy": 0.4667,
+        "macro_f1": 0.4442,
+        "weighted_f1": 0.4401,
+        "false_supported_count": 1,
+        "false_supported_denom": 39,
+        "false_supported_rate": 0.0256,
+        "false_contradicted_count": 4,
+        "false_contradicted_denom": 39,
+        "false_contradicted_rate": 0.1026,
+        "correct_abstention_count": 16,
+        "correct_abstention_denom": 18,
+        "correct_abstention_rate": 0.8889,
+        "insufficient_pred_count": 43,
+        "insufficient_pred_rate": 0.7167,
+        "per_class": {
+          "SUPPORTED": {
+            "precision": 0.8333,
+            "recall": 0.2381,
+            "f1": 0.3704,
+            "tp": 5,
+            "fp": 1,
+            "fn": 16,
+            "support": 21,
+            "predicted_count": 6
+          },
+          "CONTRADICTED": {
+            "precision": 0.6364,
+            "recall": 0.3333,
+            "f1": 0.4375,
+            "tp": 7,
+            "fp": 4,
+            "fn": 14,
+            "support": 21,
+            "predicted_count": 11
+          },
+          "INSUFFICIENT_EVIDENCE": {
+            "precision": 0.3721,
+            "recall": 0.8889,
+            "f1": 0.5246,
+            "tp": 16,
+            "fp": 27,
+            "fn": 2,
+            "support": 18,
+            "predicted_count": 43
+          }
+        },
+        "confusion_matrix_labels": [
+          "SUPPORTED",
+          "CONTRADICTED",
+          "INSUFFICIENT_EVIDENCE"
+        ],
+        "confusion_matrix": [
+          [
+            5,
+            2,
+            14
+          ],
+          [
+            1,
+            7,
+            13
+          ],
+          [
+            0,
+            2,
+            16
+          ]
+        ]
+      }
+    },
+    "deberta_fp32": {
+      "exp_m1_6_with_arith": {
+        "n": 60,
+        "correct": 38,
+        "incorrect": 22,
+        "accuracy": 0.6333,
+        "macro_f1": 0.6174,
+        "weighted_f1": 0.6173,
+        "false_supported_count": 0,
+        "false_supported_denom": 39,
+        "false_supported_rate": 0.0,
+        "false_contradicted_count": 2,
+        "false_contradicted_denom": 39,
+        "false_contradicted_rate": 0.0513,
+        "correct_abstention_count": 17,
+        "correct_abstention_denom": 18,
+        "correct_abstention_rate": 0.9444,
+        "insufficient_pred_count": 37,
+        "insufficient_pred_rate": 0.6167,
+        "per_class": {
+          "SUPPORTED": {
+            "precision": 1.0,
+            "recall": 0.2857,
+            "f1": 0.4444,
+            "tp": 6,
+            "fp": 0,
+            "fn": 15,
+            "support": 21,
+            "predicted_count": 6
+          },
+          "CONTRADICTED": {
+            "precision": 0.8824,
+            "recall": 0.7143,
+            "f1": 0.7895,
+            "tp": 15,
+            "fp": 2,
+            "fn": 6,
+            "support": 21,
+            "predicted_count": 17
+          },
+          "INSUFFICIENT_EVIDENCE": {
+            "precision": 0.4595,
+            "recall": 0.9444,
+            "f1": 0.6182,
+            "tp": 17,
+            "fp": 20,
+            "fn": 1,
+            "support": 18,
+            "predicted_count": 37
+          }
+        },
+        "confusion_matrix_labels": [
+          "SUPPORTED",
+          "CONTRADICTED",
+          "INSUFFICIENT_EVIDENCE"
+        ],
+        "confusion_matrix": [
+          [
+            6,
+            1,
+            14
+          ],
+          [
+            0,
+            15,
+            6
+          ],
+          [
+            0,
+            1,
+            17
+          ]
+        ]
+      },
+      "exp_m1_6_no_arith": {
+        "n": 60,
+        "correct": 36,
+        "incorrect": 24,
+        "accuracy": 0.6,
+        "macro_f1": 0.5877,
+        "weighted_f1": 0.5873,
+        "false_supported_count": 0,
+        "false_supported_denom": 39,
+        "false_supported_rate": 0.0,
+        "false_contradicted_count": 2,
+        "false_contradicted_denom": 39,
+        "false_contradicted_rate": 0.0513,
+        "correct_abstention_count": 17,
+        "correct_abstention_denom": 18,
+        "correct_abstention_rate": 0.9444,
+        "insufficient_pred_count": 39,
+        "insufficient_pred_rate": 0.65,
+        "per_class": {
+          "SUPPORTED": {
+            "precision": 1.0,
+            "recall": 0.2857,
+            "f1": 0.4444,
+            "tp": 6,
+            "fp": 0,
+            "fn": 15,
+            "support": 21,
+            "predicted_count": 6
+          },
+          "CONTRADICTED": {
+            "precision": 0.8667,
+            "recall": 0.619,
+            "f1": 0.7222,
+            "tp": 13,
+            "fp": 2,
+            "fn": 8,
+            "support": 21,
+            "predicted_count": 15
+          },
+          "INSUFFICIENT_EVIDENCE": {
+            "precision": 0.4359,
+            "recall": 0.9444,
+            "f1": 0.5965,
+            "tp": 17,
+            "fp": 22,
+            "fn": 1,
+            "support": 18,
+            "predicted_count": 39
+          }
+        },
+        "confusion_matrix_labels": [
+          "SUPPORTED",
+          "CONTRADICTED",
+          "INSUFFICIENT_EVIDENCE"
+        ],
+        "confusion_matrix": [
+          [
+            6,
+            1,
+            14
+          ],
+          [
+            0,
+            13,
+            8
+          ],
+          [
+            0,
+            1,
+            17
+          ]
+        ]
+      },
+      "legacy_050_no_arith": {
+        "n": 60,
+        "correct": 37,
+        "incorrect": 23,
+        "accuracy": 0.6167,
+        "macro_f1": 0.6028,
+        "weighted_f1": 0.6026,
+        "false_supported_count": 0,
+        "false_supported_denom": 39,
+        "false_supported_rate": 0.0,
+        "false_contradicted_count": 2,
+        "false_contradicted_denom": 39,
+        "false_contradicted_rate": 0.0513,
+        "correct_abstention_count": 17,
+        "correct_abstention_denom": 18,
+        "correct_abstention_rate": 0.9444,
+        "insufficient_pred_count": 38,
+        "insufficient_pred_rate": 0.6333,
+        "per_class": {
+          "SUPPORTED": {
+            "precision": 1.0,
+            "recall": 0.2857,
+            "f1": 0.4444,
+            "tp": 6,
+            "fp": 0,
+            "fn": 15,
+            "support": 21,
+            "predicted_count": 6
+          },
+          "CONTRADICTED": {
+            "precision": 0.875,
+            "recall": 0.6667,
+            "f1": 0.7568,
+            "tp": 14,
+            "fp": 2,
+            "fn": 7,
+            "support": 21,
+            "predicted_count": 16
+          },
+          "INSUFFICIENT_EVIDENCE": {
+            "precision": 0.4474,
+            "recall": 0.9444,
+            "f1": 0.6071,
+            "tp": 17,
+            "fp": 21,
+            "fn": 1,
+            "support": 18,
+            "predicted_count": 38
+          }
+        },
+        "confusion_matrix_labels": [
+          "SUPPORTED",
+          "CONTRADICTED",
+          "INSUFFICIENT_EVIDENCE"
+        ],
+        "confusion_matrix": [
+          [
+            6,
+            1,
+            14
+          ],
+          [
+            0,
+            14,
+            7
+          ],
+          [
+            0,
+            1,
+            17
+          ]
+        ]
+      }
+    }
+  },
+  "claim_metrics_43_with_evidence_m16": {
+    "minilm": {
+      "n": 43,
+      "correct": 16,
+      "incorrect": 27,
+      "accuracy": 0.3721,
+      "macro_f1": 0.3842,
+      "weighted_f1": 0.4529,
+      "false_supported_count": 0,
+      "false_supported_denom": 26,
+      "false_supported_rate": 0.0,
+      "false_contradicted_count": 2,
+      "false_contradicted_denom": 22,
+      "false_contradicted_rate": 0.0909,
+      "correct_abstention_count": 3,
+      "correct_abstention_denom": 5,
+      "correct_abstention_rate": 0.6,
+      "insufficient_pred_count": 28,
+      "insufficient_pred_rate": 0.6512,
+      "per_class": {
+        "SUPPORTED": {
+          "precision": 1.0,
+          "recall": 0.2941,
+          "f1": 0.4545,
+          "tp": 5,
+          "fp": 0,
+          "fn": 12,
+          "support": 17,
+          "predicted_count": 5
+        },
+        "CONTRADICTED": {
+          "precision": 0.8,
+          "recall": 0.381,
+          "f1": 0.5161,
+          "tp": 8,
+          "fp": 2,
+          "fn": 13,
+          "support": 21,
+          "predicted_count": 10
+        },
+        "INSUFFICIENT_EVIDENCE": {
+          "precision": 0.1071,
+          "recall": 0.6,
+          "f1": 0.1818,
+          "tp": 3,
+          "fp": 25,
+          "fn": 2,
+          "support": 5,
+          "predicted_count": 28
+        }
+      },
+      "confusion_matrix_labels": [
+        "SUPPORTED",
+        "CONTRADICTED",
+        "INSUFFICIENT_EVIDENCE"
+      ],
+      "confusion_matrix": [
+        [
+          5,
+          0,
+          12
+        ],
+        [
+          0,
+          8,
+          13
+        ],
+        [
+          0,
+          2,
+          3
+        ]
+      ]
+    },
+    "deberta_fp32": {
+      "n": 43,
+      "correct": 25,
+      "incorrect": 18,
+      "accuracy": 0.5814,
+      "macro_f1": 0.5437,
+      "weighted_f1": 0.629,
+      "false_supported_count": 0,
+      "false_supported_denom": 26,
+      "false_supported_rate": 0.0,
+      "false_contradicted_count": 2,
+      "false_contradicted_denom": 22,
+      "false_contradicted_rate": 0.0909,
+      "correct_abstention_count": 4,
+      "correct_abstention_denom": 5,
+      "correct_abstention_rate": 0.8,
+      "insufficient_pred_count": 20,
+      "insufficient_pred_rate": 0.4651,
+      "per_class": {
+        "SUPPORTED": {
+          "precision": 1.0,
+          "recall": 0.3529,
+          "f1": 0.5217,
+          "tp": 6,
+          "fp": 0,
+          "fn": 11,
+          "support": 17,
+          "predicted_count": 6
+        },
+        "CONTRADICTED": {
+          "precision": 0.8824,
+          "recall": 0.7143,
+          "f1": 0.7895,
+          "tp": 15,
+          "fp": 2,
+          "fn": 6,
+          "support": 21,
+          "predicted_count": 17
+        },
+        "INSUFFICIENT_EVIDENCE": {
+          "precision": 0.2,
+          "recall": 0.8,
+          "f1": 0.32,
+          "tp": 4,
+          "fp": 16,
+          "fn": 1,
+          "support": 5,
+          "predicted_count": 20
+        }
+      },
+      "confusion_matrix_labels": [
+        "SUPPORTED",
+        "CONTRADICTED",
+        "INSUFFICIENT_EVIDENCE"
+      ],
+      "confusion_matrix": [
+        [
+          6,
+          1,
+          10
+        ],
+        [
+          0,
+          15,
+          6
+        ],
+        [
+          0,
+          1,
+          4
+        ]
+      ]
+    }
+  },
+  "delta_exp_m1_6_with_arith": {
+    "improved_count": 9,
+    "improved_claims": [
+      {
+        "id": "KR-C1",
+        "gt": "CONTRADICTED",
+        "minilm": "INSUFFICIENT_EVIDENCE",
+        "deberta": "CONTRADICTED",
+        "minilm_reason": "NEUTRAL_ONLY",
+        "deberta_reason": "CONTRADICTED_BY_EVIDENCE"
+      },
+      {
+        "id": "KR-C2",
+        "gt": "CONTRADICTED",
+        "minilm": "INSUFFICIENT_EVIDENCE",
+        "deberta": "CONTRADICTED",
+        "minilm_reason": "NEUTRAL_ONLY",
+        "deberta_reason": "CONTRADICTED_BY_EVIDENCE"
+      },
+      {
+        "id": "KR-C4",
+        "gt": "CONTRADICTED",
+        "minilm": "INSUFFICIENT_EVIDENCE",
+        "deberta": "CONTRADICTED",
+        "minilm_reason": "WEAK_CONTRADICTION_ONLY",
+        "deberta_reason": "CONTRADICTED_BY_EVIDENCE"
+      },
+      {
+        "id": "VM-C3",
+        "gt": "CONTRADICTED",
+        "minilm": "INSUFFICIENT_EVIDENCE",
+        "deberta": "CONTRADICTED",
+        "minilm_reason": "NEUTRAL_ONLY",
+        "deberta_reason": "CONTRADICTED_BY_EVIDENCE"
+      },
+      {
+        "id": "VM-C5",
+        "gt": "CONTRADICTED",
+        "minilm": "INSUFFICIENT_EVIDENCE",
+        "deberta": "CONTRADICTED",
+        "minilm_reason": "NEUTRAL_ONLY",
+        "deberta_reason": "CONTRADICTED_BY_EVIDENCE"
+      },
+      {
+        "id": "VM-P2",
+        "gt": "CONTRADICTED",
+        "minilm": "INSUFFICIENT_EVIDENCE",
+        "deberta": "CONTRADICTED",
+        "minilm_reason": "WEAK_ENTAILMENT_ONLY; WEAK_ENTAILMENT_ONLY",
+        "deberta_reason": "SUPPORTED_BY_ENTAILMENT; CONTRADICTED_BY_EVIDENCE"
+      },
+      {
+        "id": "SB-S3",
+        "gt": "SUPPORTED",
+        "minilm": "INSUFFICIENT_EVIDENCE",
+        "deberta": "SUPPORTED",
+        "minilm_reason": "WEAK_CONTRADICTION_ONLY",
+        "deberta_reason": "SUPPORTED_BY_ENTAILMENT"
+      },
+      {
+        "id": "SB-C2",
+        "gt": "CONTRADICTED",
+        "minilm": "INSUFFICIENT_EVIDENCE",
+        "deberta": "CONTRADICTED",
+        "minilm_reason": "NEUTRAL_ONLY",
+        "deberta_reason": "CONTRADICTED_BY_EVIDENCE"
+      },
+      {
+        "id": "SB-I3",
+        "gt": "INSUFFICIENT_EVIDENCE",
+        "minilm": "CONTRADICTED",
+        "deberta": "INSUFFICIENT_EVIDENCE",
+        "minilm_reason": "CONTRADICTED_BY_EVIDENCE",
+        "deberta_reason": "NEUTRAL_ONLY"
+      }
+    ],
+    "regressed_count": 0,
+    "regressed_claims": [],
+    "changed_same_correctness": [
+      {
+        "id": "KR-P1",
+        "gt": "SUPPORTED",
+        "minilm": "INSUFFICIENT_EVIDENCE",
+        "deberta": "CONTRADICTED",
+        "minilm_reason": "SUPPORTED_BY_ENTAILMENT; WEAK_CONTRADICTION_ONLY",
+        "deberta_reason": "SUPPORTED_BY_ENTAILMENT; CONTRADICTED_BY_EVIDENCE"
+      }
+    ]
+  }
+}

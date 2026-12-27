@@ -249,13 +249,21 @@ def _relevance_record(rel: WindowRelevance | None) -> RelevanceRecord | None:
 def _combine_with_arithmetic(
     outcome: ClaimAggregationOutcome,
     finding: ArithmeticFinding,
+    *,
+    observations: Sequence[WindowNLIObservation] = (),
+    policy: AggregationPolicy | None = None,
 ) -> tuple[ClaimAggregationOutcome, str]:
     """Merge a deterministic arithmetic finding with the NLI-based outcome.
 
     Arithmetic is authoritative about *the computation* but not about whether
-    the evidence says something different, so a decisive NLI result in the
-    opposite direction produces an unresolved conflict (abstention) rather than
-    a silent override. Existing conflicts are never overwritten.
+    a *different* evidence window says something else, so a decisive NLI result
+    in the opposite direction from another window produces an unresolved
+    conflict (abstention). However, when deterministic arithmetic **disproves**
+    an explicit numeric relation (``CONTRADICTED``) on the *exact same*
+    grounded window where NLI emitted ``entailment``, the arithmetic proof
+    takes precedence because NLI cross-encoders routinely hallucinate
+    entailment when both operands appear in the premise. Existing conflicts
+    are never overwritten.
     """
     if outcome.reason_code is ReasonCode.CONFLICTING_EVIDENCE:
         return outcome, "ignored_existing_conflict"
@@ -265,6 +273,33 @@ def _combine_with_arithmetic(
     if outcome.verdict is finding.verdict:
         return outcome, "agrees_with_nli"
     if outcome.verdict is opposite:
+        if (
+            finding.verdict is Verdict.CONTRADICTED
+            and outcome.verdict is Verdict.SUPPORTED
+            and observations
+            and policy is not None
+        ):
+            entail_threshold = policy.effective_entailment_threshold
+            decisive_entailment_ids = {
+                obs.window_id
+                for obs in observations
+                if obs.nli_result.predicted_label is NLILabel.ENTAILMENT
+                and obs.nli_result.scores.entailment >= entail_threshold
+            }
+            if decisive_entailment_ids and decisive_entailment_ids == {finding.window_id}:
+                return (
+                    dataclasses.replace(
+                        outcome,
+                        verdict=Verdict.CONTRADICTED,
+                        reason_code=ReasonCode.ARITHMETIC_CONTRADICTION,
+                        reason=(
+                            finding.reason
+                            + " Deterministic arithmetic overrides same-window NLI entailment "
+                            "because both operands are grounded in that same evidence window."
+                        ),
+                    ),
+                    "applied_over_same_window_nli",
+                )
         return (
             dataclasses.replace(
                 outcome,
@@ -621,7 +656,12 @@ class VerificationPipelineService:
                     logger.exception("Deterministic arithmetic evaluation failed; abstaining.")
                     finding = None
                 if finding is not None:
-                    outcome, effect = _combine_with_arithmetic(outcome, finding)
+                    outcome, effect = _combine_with_arithmetic(
+                        outcome,
+                        finding,
+                        observations=observations,
+                        policy=policy,
+                    )
                 aggregation_ms += (time.perf_counter() - t_agg) * 1000.0
 
                 atomic_report = self._build_atomic_report(

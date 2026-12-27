@@ -164,7 +164,7 @@ _CLAUSE_NEGATION = re.compile(
 
 _CUE_RE = re.compile(
     r"(?P<punct>[,;])?\s+(?P<cue>and|but|while|whereas|yet|although|though|"
-    r"because|however)\s+",
+    r"because|however)(?P<after_punct>,)?\s+",
     re.IGNORECASE,
 )
 _ANAPHORIC_START = re.compile(
@@ -245,8 +245,23 @@ def _has_unresolved_coordination(sentence: str) -> bool:
             continue
         left = sentence[: match.start()]
         right = sentence[match.end():]
+        # An unpunctuated coordinator (e.g. "operated at 68°C and pH 8.0, X achieved ...")
+        # coordinates only its local conjunct up to the next clause boundary; do not
+        # borrow a finite verb from a separate comma/semicolon-delimited main clause.
+        if not match.group("punct"):
+            candidate = right
+            # If a comma immediately follows the coordinator (e.g. "purified and, after
+            # additional processing, characterized"), treat it as opening a parenthetical
+            # interruption rather than terminating an empty right conjunct.
+            if match.group("after_punct"):
+                parenthetical = re.match(r"[^,;]+[,;]\s*", candidate)
+                if parenthetical:
+                    candidate = candidate[parenthetical.end():]
+            right_conjunct = re.split(r"[,;]", candidate, maxsplit=1)[0].strip()
+        else:
+            right_conjunct = right
         if _looks_like_clause(left) and (
-            _looks_like_clause(right) or _starts_with_verb(right)
+            _looks_like_clause(right_conjunct) or _starts_with_verb(right_conjunct)
         ):
             return True
     return False

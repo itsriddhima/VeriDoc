@@ -2,7 +2,11 @@
 
 import pytest
 
-from app.services.claim_decomposer import decompose_sentence
+from app.services.claim_decomposer import (
+    _has_unresolved_coordination,
+    analyze_sentence,
+    decompose_sentence,
+)
 
 
 @pytest.mark.parametrize(
@@ -273,3 +277,89 @@ def test_ambiguous_antecedent_stays_unsplit():
         "Alice and Bob completed the project, and their report was approved."
     )
     assert decompose_sentence(ambig) == [ambig]
+
+
+# ---------------------------------------------------------------------------
+# P1 regression tests: _has_unresolved_coordination & analyze_sentence
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "sentence",
+    [
+        # 1. SB-S1 exact pattern (coordinated prepositional objects in leading participial phrase)
+        (
+            "In 10-liter continuous stirred-tank bioreactors operated at 68°C and pH 8.0, "
+            "CascPET-4M-DS achieved 91.4% ± 1.8% conversion of post-consumer amorphous "
+            "PET film into TPA within 14 hours."
+        ),
+        # 2. Coordinated prepositional objects
+        "The reactor operated at 68°C and pH 8.0, achieving 91% conversion.",
+        "The reactor operated at 68°C and pH 8.0, achieving 91% conversion within 14 hours.",
+        "The reactor operated at 70°C and pH 8.0.",
+        "The reactor operated at 68°C and, surprisingly, pH 8.0.",
+        "The catalyst remained stable in aqueous buffer and organic solvent, achieving 90% yield.",
+        "Under high pressure and low temperature; the material retained its elasticity.",
+        # 3. Participial modifiers (parenthetical / embedded)
+        "The reactor, operated at 70°C and pH 8.0, achieved 85% conversion.",
+        "The sample, dried at 60°C and ground to powder, showed uniform porosity.",
+        # 8. Existing limitation-negative cases (ordinary noun/adjective coordination)
+        "Employees receive a meal break and two rest breaks.",
+        "The agreement covers terms and conditions.",
+        "The price ranged between $10 and $20.",
+    ],
+)
+def test_non_clause_coordination_is_not_flagged_as_limitation(sentence):
+    assert _has_unresolved_coordination(sentence) is False
+    analysis = analyze_sentence(sentence)
+    assert analysis.limitation is None
+
+
+@pytest.mark.parametrize(
+    "sentence",
+    [
+        # 4. Shared-subject coordinated predicates (two independently verifiable assertions)
+        "The enzyme was purified and characterized.",
+        # Parenthetical interruption immediately after unpunctuated coordinator
+        "The enzyme was purified and, after additional processing, characterized.",
+        "The council approved the budget and, after review, funded the project.",
+        "Alice expanded the team and reduced quarterly burn.",
+        "Alice expanded the team and reduced quarterly burn, saving $50k.",
+        "The council approved the budget, and funded the project.",
+        # Existing SB-S2 fixture (shared-subject coordinated predicates)
+        "The four enzyme variants were expressed in E. coli BL21(DE3) cells and purified via Ni-NTA affinity chromatography to greater than 95% purity.",
+        # 5. Genuine independent clauses (unsplit)
+        "The enzyme was purified, and the researchers characterized its activity.",
+        "Alice visited Rome while Bob stayed home.",
+        "Dr. Anika Rao led the techno-economic modeling while Prof. Kenji Takahashi performed all HPLC product selectivity measurements.",
+        # 7. Existing VM-P1 limitation-positive compound clause with internal comma after punctuated coordinator
+        "VerveMetrics generated $94.1 million in operating cash flow during FY2025, and after subtracting $15.8 million in capital expenditures, its Free Cash Flow was $78.3 million.",
+    ],
+)
+def test_genuine_unresolved_coordination_remains_flagged(sentence):
+    assert _has_unresolved_coordination(sentence) is True
+    analysis = analyze_sentence(sentence)
+    assert analysis.limitation is not None
+
+
+def test_compound_claims_requiring_decomposition_still_split_cleanly():
+    # 6. Independent propositions that decompose cleanly into two atomic claims
+    sentence = "The council approved the budget, and the board funded the project."
+    assert _has_unresolved_coordination(sentence) is True
+    analysis = analyze_sentence(sentence)
+    assert analysis.claims == (
+        "The council approved the budget.",
+        "the board funded the project.",
+    )
+    assert analysis.limitation is None
+
+
+@pytest.mark.parametrize("sentence", ["", "   ", ",", ", and ", "and"])
+def test_analyze_sentence_empty_and_malformed_inputs(sentence):
+    assert _has_unresolved_coordination(sentence) is False
+    analysis = analyze_sentence(sentence)
+    if not sentence.strip():
+        assert analysis.claims == ()
+    else:
+        assert analysis.claims == (sentence,)
+    assert analysis.limitation is None

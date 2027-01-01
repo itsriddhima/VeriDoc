@@ -75,6 +75,35 @@ MIN_MATCHED_ANCHORS = 2
 ENTITY_WEIGHT = 2.0
 WORD_WEIGHT = 1.0
 NUMBER_WEIGHT = 1.0
+# Kept equal to NUMBER_WEIGHT (1.0) so contradictory windows reporting a
+# different financial value are not doubly penalized out of the relevance gate
+# (preserving E2-C's contradiction-retention invariant). Issuer normalization
+# (B1-A) resolves the imbalance where company names outweighed exact numbers.
+FINANCIAL_NUMBER_WEIGHT = 1.0
+
+_LEGAL_SUFFIX_STOPWORDS = frozenset(
+    {
+        "inc",
+        "incorporated",
+        "corp",
+        "corporation",
+        "co",
+        "company",
+        "ltd",
+        "limited",
+        "llc",
+        "llp",
+        "lp",
+        "plc",
+        "nv",
+        "sa",
+        "ag",
+        "se",
+        "holdings",
+        "holding",
+        "group",
+    }
+)
 
 
 class ClaimRelevanceError(Exception):
@@ -104,8 +133,11 @@ _STOPWORDS = frozenset(
 )
 
 _TOKEN_RE = re.compile(r"[A-Za-z0-9]+(?:[.,][0-9]+)*")
+_POSSESSIVE_RE = re.compile(r"(?<=[A-Za-z0-9])(?:'|’)s\b|(?<=s)(?:'|’)(?=\s|$|[.,;:!?])")
 _NUMBER_RE = re.compile(r"\d[\d,]*(?:\.\d+)?")
 _PAGE_LINE_RE = re.compile(r"\bpage\s+\d+(?:\s+of\s+\d+)?\s*$", re.IGNORECASE)
+_TABLE_TAG_RE = re.compile(r"\[Table:[^\]]*\]", re.IGNORECASE)
+_CELL_HEADER_PREFIX_RE = re.compile(r"^([^:]{1,80}:)\s*")
 _INLINE_SECTION_HEADING_RE = re.compile(
     r"(?<=[.!?])\s+(?=\d{1,2}\.\d{1,2}\s+[A-Z])"
 )
@@ -158,8 +190,44 @@ def stem(word: str) -> str:
     return w
 
 
+def _strip_possessives(text: str) -> str:
+    """Remove trailing possessive markers so entity-lookahead handles ``Datadog's``."""
+    return _POSSESSIVE_RE.sub("", text)
+
+
 def _tokens(text: str) -> list[str]:
-    return _TOKEN_RE.findall(text)
+    return _TOKEN_RE.findall(_strip_possessives(text))
+
+
+def _number_weight(normalized_number: str) -> float:
+    """Weight exact non-year financial quantities like entity anchors; keep years at 1.0."""
+    if "." in normalized_number:
+        return FINANCIAL_NUMBER_WEIGHT
+    try:
+        int_val = abs(int(normalized_number))
+    except ValueError:
+        return NUMBER_WEIGHT
+    if 1900 <= int_val <= 2100:
+        return NUMBER_WEIGHT
+    if int_val >= 100:
+        return FINANCIAL_NUMBER_WEIGHT
+    return NUMBER_WEIGHT
+
+
+def extract_issuer_terms(source_issuer: str) -> frozenset[str]:
+    """Extract normalized discriminating name tokens from trusted issuer metadata.
+
+    Generic legal-entity suffixes (``Inc.``, ``Corporation``, ``Holdings``, etc.)
+    are excluded so they are never over-stripped from substantive claim text.
+    """
+    if not isinstance(source_issuer, str) or not source_issuer.strip():
+        return frozenset()
+    raw_terms = term_set(source_issuer)
+    # Exclude terms corresponding to generic legal suffixes.
+    suffix_stems = {stem(s) for s in _LEGAL_SUFFIX_STOPWORDS}
+    return frozenset(
+        t for t in raw_terms if t not in suffix_stems and not t.startswith("#")
+    )
 
 
 def _is_entity_like(raw: str, position: int, next_raw: str | None) -> bool:
@@ -183,7 +251,9 @@ def extract_terms(text: str) -> dict[str, float]:
     for idx, raw in enumerate(raw_tokens):
         number = normalize_number(raw)
         if number is not None:
-            terms[f"#{number}"] = max(terms.get(f"#{number}", 0.0), NUMBER_WEIGHT)
+            terms[f"#{number}"] = max(
+                terms.get(f"#{number}", 0.0), _number_weight(number)
+            )
             continue
         lower = raw.lower()
         if lower in _STOPWORDS or len(lower) < 2:
@@ -290,8 +360,16 @@ def _split_focus_parts(text: str) -> list[str]:
 
 
 def _sentence_df(windows: Sequence[EvidenceWindow]) -> tuple[dict[str, int], int]:
+    """Compute per-term sentence document frequency with table-caption deduplication.
+
+    Ordinary prose pieces are counted once per unique sentence. For structured
+    table-row pieces (containing ``|`` or ``[Table: ...]`` tags), repeated table
+    caption tags, leading row-header prefixes, and repeated cell-header labels
+    are counted at most once across the candidate set so structural boilerplate
+    cannot artificially mark substantive claim anchors as ubiquitous.
+    """
+    unique_norms: list[str] = []
     seen: set[str] = set()
-    df: dict[str, int] = {}
     for win in windows:
         # Compute document frequency on raw window text (including running page
         # headers/footers) so ubiquitous document-level terms such as the
@@ -305,19 +383,131 @@ def _sentence_df(windows: Sequence[EvidenceWindow]) -> tuple[dict[str, int], int
             if not norm or norm in seen:
                 continue
             seen.add(norm)
-            for term in term_set(norm):
-                df[term] = df.get(term, 0) + 1
-    return df, len(seen)
+            unique_norms.append(norm)
+
+    # First pass: count how often table-level structural elements repeat.
+    table_tag_counts: dict[str, int] = {}
+    lead_prefix_counts: dict[str, int] = {}
+    cell_header_counts: dict[str, int] = {}
+    parsed_pieces: list[tuple[str, bool, list[str], str, list[str]]] = []
+
+    for norm in unique_norms:
+        tags = _TABLE_TAG_RE.findall(norm)
+        for tag in set(tags):
+            table_tag_counts[tag] = table_tag_counts.get(tag, 0) + 1
+        without_tags = " ".join(_TABLE_TAG_RE.sub(" ", norm).split())
+        is_table_row = "|" in without_tags
+        lead_prefix = ""
+        cells: list[str] = []
+        if is_table_row:
+            raw_cells = [c.strip() for c in without_tags.split("|")]
+            first_cell = raw_cells[0] if raw_cells else ""
+            # Check leading prefix up to and including the first ':' inside the first cell.
+            colon_idx = first_cell.find(":")
+            if colon_idx > 0:
+                candidate_prefix = first_cell[: colon_idx + 1].strip()
+                if candidate_prefix:
+                    lead_prefix = candidate_prefix
+                    lead_prefix_counts[lead_prefix] = (
+                        lead_prefix_counts.get(lead_prefix, 0) + 1
+                    )
+            for cell in raw_cells[1:]:
+                m = _CELL_HEADER_PREFIX_RE.match(cell)
+                if m:
+                    hdr = m.group(1).strip()
+                    cell_header_counts[hdr] = cell_header_counts.get(hdr, 0) + 1
+            cells = raw_cells
+        parsed_pieces.append((without_tags, is_table_row, tags, lead_prefix, cells))
+
+    repeated_tags = {t for t, c in table_tag_counts.items() if c >= 2}
+    repeated_leads = {p for p, c in lead_prefix_counts.items() if c >= 2}
+    repeated_cell_hdrs = {h for h, c in cell_header_counts.items() if c >= 2}
+
+    df: dict[str, int] = {}
+    counted_repeated_tags: set[str] = set()
+    counted_repeated_leads: set[str] = set()
+    counted_repeated_cell_hdrs: set[str] = set()
+
+    for without_tags, is_table_row, tags, lead_prefix, cells in parsed_pieces:
+        terms: set[str] = set()
+        if not is_table_row and not tags:
+            # Ordinary prose: unchanged document-frequency behavior.
+            terms.update(term_set(without_tags))
+        else:
+            for tag in set(tags):
+                if tag in repeated_tags:
+                    if tag not in counted_repeated_tags:
+                        counted_repeated_tags.add(tag)
+                        terms.update(term_set(tag))
+                else:
+                    terms.update(term_set(tag))
+
+            if is_table_row and cells:
+                first_cell = cells[0]
+                if lead_prefix and lead_prefix in repeated_leads:
+                    if lead_prefix not in counted_repeated_leads:
+                        counted_repeated_leads.add(lead_prefix)
+                        terms.update(term_set(lead_prefix))
+                    remainder = first_cell[len(lead_prefix) :].strip()
+                    if remainder:
+                        terms.update(term_set(remainder))
+                else:
+                    terms.update(term_set(first_cell))
+
+                for cell in cells[1:]:
+                    m = _CELL_HEADER_PREFIX_RE.match(cell)
+                    if m:
+                        hdr = m.group(1).strip()
+                        if hdr in repeated_cell_hdrs:
+                            if hdr not in counted_repeated_cell_hdrs:
+                                counted_repeated_cell_hdrs.add(hdr)
+                                terms.update(term_set(hdr))
+                            remainder = cell[m.end() :].strip()
+                            if remainder:
+                                terms.update(term_set(remainder))
+                            continue
+                    terms.update(term_set(cell))
+            else:
+                terms.update(term_set(without_tags))
+
+        for term in terms:
+            df[term] = df.get(term, 0) + 1
+
+    return df, len(unique_norms)
+
+
+def _single_verified_source(windows: Sequence[EvidenceWindow]) -> bool:
+    """Return True iff every candidate window originates from the same non-empty source."""
+    if not windows:
+        return False
+    sources = {
+        (win.source_type, win.source_id)
+        for win in windows
+        if win.source_type and win.source_id
+    }
+    if len(sources) != 1:
+        return False
+    return all(win.source_type and win.source_id for win in windows)
 
 
 def assess_windows(
     claim_text: str,
     windows: Sequence[EvidenceWindow],
+    *,
+    source_issuer: str | None = None,
 ) -> list[WindowRelevance]:
-    """Assess every window for relevance to ``claim_text`` (order preserved)."""
+    """Assess every window for relevance to ``claim_text`` (order preserved).
+
+    When ``source_issuer`` is supplied from trusted metadata **and** every
+    candidate window belongs to a single verified source, matching issuer name
+    tokens are normalized out of the claim anchor weights (as long as at least
+    one non-issuer anchor remains) so issuer repetition cannot dominate scoring.
+    When source identity is missing, ambiguous, or spans multiple sources,
+    issuer normalization is disabled to preserve cross-source discrimination.
+    """
     anchors = build_claim_anchors(claim_text)
     try:
-        return _assess(anchors, windows)
+        return _assess(anchors, windows, source_issuer=source_issuer)
     except ClaimRelevanceError:
         raise
     except Exception as exc:  # fail closed: never fall back to unfiltered NLI input
@@ -327,9 +517,21 @@ def assess_windows(
 def _assess(
     anchors: ClaimAnchors,
     windows: Sequence[EvidenceWindow],
+    *,
+    source_issuer: str | None = None,
 ) -> list[WindowRelevance]:
     if not windows:
         return []
+
+    effective_terms = anchors.terms
+    if source_issuer and _single_verified_source(windows):
+        issuer_terms = extract_issuer_terms(source_issuer)
+        if issuer_terms:
+            non_issuer_terms = {
+                t: w for t, w in anchors.terms.items() if t not in issuer_terms
+            }
+            if non_issuer_terms:
+                effective_terms = non_issuer_terms
 
     df, n_sentences = _sentence_df(windows)
     ubiquitous: set[str] = set()
@@ -342,11 +544,11 @@ def _assess(
         # to rare discriminating claim anchors without a hard frequency cliff.
         weights = {
             t: w * math.log((n_sentences + 1.0) / (df.get(t, 0) + 1.0))
-            for t, w in anchors.terms.items()
+            for t, w in effective_terms.items()
             if t not in ubiquitous
         }
     else:
-        weights = {t: w for t, w in anchors.terms.items() if t not in ubiquitous}
+        weights = {t: w for t, w in effective_terms.items() if t not in ubiquitous}
     total_weight = sum(weights.values())
     ordered_terms = tuple(sorted(weights))
 
@@ -427,6 +629,82 @@ def _assess(
     return results
 
 
+_MULTI_SPACE_COL_SPLIT_RE = re.compile(r" {2,}")
+_NON_PIPE_COL_PREFIX_RE = re.compile(r"(?:^|\s)Col\d+\s*:\s*\S", re.IGNORECASE)
+_TABLE_CELL_NUMERIC_RE = re.compile(
+    r"^(?:[$€£¥]|US\$)?\s*\(?-?\d[\d,]*(?:\.\d+)?[%+]?\)?$|^[-–—]$"
+)
+_TABLE_CELL_PERIOD_RE = re.compile(
+    r"^(?:FY\s?\d{2,4}|Q[1-4](?:\s+(?:19|20)\d{2})?|(?:19|20)\d{2})$",
+    re.IGNORECASE,
+)
+
+
+def _is_multi_space_table_row(line: str) -> bool:
+    """Conservatively detect a multi-space column-aligned table row."""
+    stripped = line.strip()
+    if not stripped or len(stripped) > 160:
+        return False
+    if stripped.endswith((".", "!", "?", ";")):
+        return False
+    if not _MULTI_SPACE_COL_SPLIT_RE.search(stripped):
+        return False
+    cols = [c.strip() for c in _MULTI_SPACE_COL_SPLIT_RE.split(stripped) if c.strip()]
+    if len(cols) < 2:
+        return False
+    value_cells = sum(
+        1
+        for cell in cols
+        if _TABLE_CELL_NUMERIC_RE.fullmatch(cell) or _TABLE_CELL_PERIOD_RE.fullmatch(cell)
+    )
+    trailing_value_cells = sum(
+        1
+        for cell in cols[1:]
+        if _TABLE_CELL_NUMERIC_RE.fullmatch(cell) or _TABLE_CELL_PERIOD_RE.fullmatch(cell)
+    )
+    if len(cols) >= 3:
+        return value_cells >= 2 and trailing_value_cells >= 2
+    # Two-column form: require a short non-sentence label and a compact numeric value cell.
+    return (
+        len(cols[0]) <= 60
+        and not cols[0].endswith((".", "!", "?"))
+        and bool(_TABLE_CELL_NUMERIC_RE.fullmatch(cols[1]))
+        and cols[1] not in {"-", "–", "—"}
+    )
+
+
+def _is_table_row_text(text: str) -> bool:
+    """Return True when ``text`` represents a structured table row."""
+    without_tags_raw = _TABLE_TAG_RE.sub(" ", text).strip()
+    if not without_tags_raw:
+        return False
+    without_tags_norm = " ".join(without_tags_raw.split())
+    if "|" in without_tags_norm or "\t" in text:
+        return True
+    for line in without_tags_raw.splitlines():
+        line_s = line.strip()
+        if not line_s:
+            continue
+        if _NON_PIPE_COL_PREFIX_RE.search(line_s):
+            return True
+        if _is_multi_space_table_row(line_s):
+            return True
+    return False
+
+
+def _join_kept_parts(kept_text: Sequence[str]) -> str:
+    """Join retained focus parts, preserving newline boundaries around table rows."""
+    cleaned = [part.strip() for part in kept_text if part and part.strip()]
+    if not cleaned:
+        return ""
+    out = [cleaned[0]]
+    for prev, curr in zip(cleaned, cleaned[1:]):
+        sep = "\n" if (_is_table_row_text(prev) or _is_table_row_text(curr)) else " "
+        out.append(sep)
+        out.append(curr)
+    return "".join(out)
+
+
 def _focus_window(
     win: EvidenceWindow,
     clean_text: str,
@@ -460,7 +738,7 @@ def _focus_window(
             kept_text.append(part.strip())
 
     if dropped and kept_idx:
-        new_text = " ".join(kept_text)
+        new_text = _join_kept_parts(kept_text)
         indices = tuple(kept_idx) if exact_mapping else win.sentence_indices
     elif furniture_removed and clean_text != win.text:
         new_text = clean_text

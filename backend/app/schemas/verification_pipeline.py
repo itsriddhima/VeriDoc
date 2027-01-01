@@ -154,9 +154,39 @@ class EvidenceProvenanceRecord(BaseModel):
     model_id: str
     model_revision: str
     duplicate_window_ids: list[str] = Field(default_factory=list)
+    merged_from_window_ids: list[str] = Field(default_factory=list)
     source_window_id: str | None = None
     relevance: RelevanceRecord | None = None
     entailment_withheld_reason: str | None = None
+    contradiction_withheld_reason: str | None = None
+
+
+class OverlapConflictResolutionRecord(BaseModel):
+    """Diagnostic record for same-chunk overlap-group conflict resolution."""
+
+    model_config = ConfigDict(frozen=True)
+
+    source_type: str
+    source_id: str
+    chunk_index: int
+    original_window_ids: list[str]
+    entailment_window_ids: list[str]
+    contradiction_window_ids: list[str]
+    merged_window_id: str | None = None
+    merged_sentence_indices: list[int] = Field(default_factory=list)
+    status: Literal[
+        "resolved_entailment",
+        "resolved_contradiction",
+        "abstained_uncertain",
+        "abstained_untrusted_entailment",
+        "abstained_untrusted_contradiction",
+        "abstained_token_limit",
+        "abstained_nli_error",
+        "abstained_missing_provenance",
+    ]
+    merged_nli_label: NLILabel | None = None
+    merged_nli_scores: NLIScores | None = None
+    reason: str
 
 
 class ConflictSummary(BaseModel):
@@ -217,6 +247,7 @@ class AtomicClaimVerificationReport(BaseModel):
     candidate_windows: int = 0
     relevant_windows: int = 0
     rejected_evidence: list[RejectedEvidenceRecord] = Field(default_factory=list)
+    overlap_resolutions: list[OverlapConflictResolutionRecord] = Field(default_factory=list)
     deterministic_finding: DeterministicFindingRecord | None = None
 
 
@@ -245,6 +276,7 @@ class StageLatencyMs(BaseModel):
     windowing_ms: float
     relevance_ms: float = 0.0
     nli_ms: float
+    overlap_resolution_nli_ms: float = 0.0
     aggregation_ms: float
     total_ms: float
 

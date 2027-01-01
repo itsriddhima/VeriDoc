@@ -82,6 +82,10 @@ class ReasonCode(StrEnum):
     # Entailment was predicted but withheld by a deterministic guard (ungrounded
     # numbers or negation mismatch), so it cannot support the claim.
     ENTAILMENT_NOT_TRUSTED = "ENTAILMENT_NOT_TRUSTED"
+    # Contradiction was predicted but withheld by a deterministic guard (missing
+    # aggregate, partial evidence, or reporting-period mismatch), so it cannot
+    # contradict the claim.
+    CONTRADICTION_NOT_TRUSTED = "CONTRADICTION_NOT_TRUSTED"
     # Deterministic arithmetic over quantities grounded in the evidence.
     ARITHMETIC_SUPPORT = "ARITHMETIC_SUPPORT"
     ARITHMETIC_CONTRADICTION = "ARITHMETIC_CONTRADICTION"
@@ -213,10 +217,17 @@ class WindowStance:
     # A vetoed window is treated as non-informative (neutral) for the verdict
     # but keeps its raw NLI label for provenance.
     entailment_withheld_reason: str | None = None
+    # Set when a deterministic guard withheld trust in a predicted contradiction.
+    # Treated as non-informative (neutral) for aggregation while keeping its raw
+    # NLI label, scores, and provenance.
+    contradiction_withheld_reason: str | None = None
 
     @property
     def effective_label(self) -> NLILabel:
-        if self.entailment_withheld_reason is not None:
+        if (
+            self.entailment_withheld_reason is not None
+            or self.contradiction_withheld_reason is not None
+        ):
             return NLILabel.NEUTRAL
         return self.label
 
@@ -442,12 +453,18 @@ def aggregate_claim_verdict(
     provider_errors: Sequence[BaseException] = (),
     policy: AggregationPolicy | None = None,
     untrusted_entailment_windows: Mapping[str, str] | None = None,
+    untrusted_contradiction_windows: Mapping[str, str] | None = None,
 ) -> ClaimAggregationOutcome:
     """Aggregate window-level NLI observations into one claim-level outcome.
 
     ``untrusted_entailment_windows`` maps window ids to the reason a
     deterministic guard withheld trust in an ``entailment`` prediction; those
     windows can neither support the claim nor create a conflict.
+
+    ``untrusted_contradiction_windows`` maps window ids to the reason a
+    deterministic guard withheld trust in a ``contradiction`` prediction; those
+    windows behave as neutral for aggregation while preserving raw NLI scores
+    and provenance.
 
     Raises ``AggregationExecutionError`` if ``provider_errors`` is non-empty and
     ``AggregationInputError`` for malformed input. Deterministic and
@@ -490,6 +507,7 @@ def aggregate_claim_verdict(
         return prob >= policy.min_decisive_probability
 
     withheld = dict(untrusted_entailment_windows or {})
+    withheld_contra = dict(untrusted_contradiction_windows or {})
     unique, collapsed = _collapse_duplicates(valid)
     stances = tuple(
         WindowStance(
@@ -502,8 +520,14 @@ def aggregate_claim_verdict(
             label=o.nli_result.predicted_label,
             label_probability=_label_probability(o.nli_result),
             decisive=(
-                withheld.get(o.window_id) is None
-                or o.nli_result.predicted_label is not NLILabel.ENTAILMENT
+                (
+                    withheld.get(o.window_id) is None
+                    or o.nli_result.predicted_label is not NLILabel.ENTAILMENT
+                )
+                and (
+                    withheld_contra.get(o.window_id) is None
+                    or o.nli_result.predicted_label is not NLILabel.CONTRADICTION
+                )
             )
             and _is_decisive(
                 o.nli_result.predicted_label,
@@ -518,6 +542,11 @@ def aggregate_claim_verdict(
                 if o.nli_result.predicted_label is NLILabel.ENTAILMENT
                 else None
             ),
+            contradiction_withheld_reason=(
+                withheld_contra.get(o.window_id)
+                if o.nli_result.predicted_label is NLILabel.CONTRADICTION
+                else None
+            ),
         )
         for o, dups in unique
     )
@@ -525,6 +554,9 @@ def aggregate_claim_verdict(
     entail = [s for s in stances if s.effective_label is NLILabel.ENTAILMENT]
     contra = [s for s in stances if s.effective_label is NLILabel.CONTRADICTION]
     withheld_stances = [s for s in stances if s.entailment_withheld_reason is not None]
+    withheld_contra_stances = [
+        s for s in stances if s.contradiction_withheld_reason is not None
+    ]
     sources = _summarize_sources(stances, groups)
     conflicts = _conflicts(entail, contra, groups)
     has_disagreement = bool(conflicts)
@@ -622,6 +654,14 @@ def aggregate_claim_verdict(
             "Entailment was predicted but withheld by a deterministic guard "
             f"({withheld_stances[0].entailment_withheld_reason}); "
             "no trusted support remains."
+        )
+    elif withheld_contra_stances:
+        verdict, code = Verdict.INSUFFICIENT_EVIDENCE, ReasonCode.CONTRADICTION_NOT_TRUSTED
+        decisive = ()
+        reason = (
+            "Contradiction was predicted but withheld by a deterministic guard "
+            f"({withheld_contra_stances[0].contradiction_withheld_reason}); "
+            "no trusted contradiction remains."
         )
     else:
         verdict, code = Verdict.INSUFFICIENT_EVIDENCE, ReasonCode.NEUTRAL_ONLY

@@ -20,6 +20,7 @@ async def lifespan(app: FastAPI):
     verification_pipeline_service = VerificationPipelineService(
         retrieval_service=retrieval_service,
         nli_provider=nli_provider,
+        enable_overlap_conflict_resolution=settings.enable_overlap_conflict_resolution,
     )
     app.state.retrieval_service = retrieval_service
     app.state.nli_provider = nli_provider

@@ -21,7 +21,7 @@ Architectural invariants:
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 import dataclasses
 import logging
 import re
@@ -36,6 +36,7 @@ from app.schemas.verification_pipeline import (
     ConflictSummary,
     DeterministicFindingRecord,
     EvidenceProvenanceRecord,
+    OverlapConflictResolutionRecord,
     OverlapGroupSummary,
     PolicyThresholdSummary,
     RejectedEvidenceRecord,
@@ -47,6 +48,7 @@ from app.schemas.verification_pipeline import (
 from app.services.claim_decomposer import analyze_sentence
 from app.services.claim_reasoning import (
     ArithmeticFinding,
+    contradiction_guard,
     entailment_guard,
     evaluate_arithmetic_claim,
 )
@@ -58,18 +60,26 @@ from app.services.claim_relevance import (
 from app.services.claim_extraction import ClaimExtractionService
 from app.services.embedding_provider import EmbeddingProviderError
 from app.services.evidence_retrieval import EvidenceRetrievalService
-from app.services.evidence_windowing import EvidenceWindow, build_window_2_windows
+from app.services.evidence_windowing import (
+    EvidenceWindow,
+    build_merged_overlap_window,
+    build_window_2_windows,
+)
 from app.services.identifiers import canonical_uuid, canonical_uuid_or_none
 from app.services.nli_provider import (
+    NLIInputError,
     NLIModelLoadError,
     NLIProvider,
     NLIProviderError,
+    SourceIssuerMetadata,
+    _validate_source_context_map,
 )
 from app.services.text_preprocessor import split_sentences
 from app.services.vector_store import VectorStoreError
 from app.services.verdict_aggregation import (
     AggregationPolicy,
     ClaimAggregationOutcome,
+    ConflictScope,
     ReasonCode,
     WindowNLIObservation,
     aggregate_claim_verdict,
@@ -351,6 +361,8 @@ class VerificationPipelineService:
         claim_extraction_service: ClaimExtractionService | None = None,
         window_builder: Callable[[EvidenceItem], tuple[EvidenceWindow, ...]] = build_window_2_windows,
         max_concurrent_verifications: int = 4,
+        enable_overlap_conflict_resolution: bool = False,
+        source_context_map: Mapping[tuple[str, str], SourceIssuerMetadata] | None = None,
     ) -> None:
         if max_concurrent_verifications < 1:
             raise ValueError("max_concurrent_verifications must be >= 1.")
@@ -358,7 +370,18 @@ class VerificationPipelineService:
         self._nli_provider = nli_provider
         self._claim_extraction_service = claim_extraction_service or ClaimExtractionService()
         self._window_builder = window_builder
+        self._enable_overlap_conflict_resolution = bool(enable_overlap_conflict_resolution)
+        self._source_context_map = (
+            _validate_source_context_map(source_context_map)
+            if source_context_map is not None
+            else None
+        )
         self._concurrency_semaphore = threading.BoundedSemaphore(max_concurrent_verifications)
+
+    @property
+    def enable_overlap_conflict_resolution(self) -> bool:
+        """Whether E1-B same-chunk overlap-group conflict resolution is enabled."""
+        return self._enable_overlap_conflict_resolution
 
     def verify_text(
         self,
@@ -439,6 +462,7 @@ class VerificationPipelineService:
         windowing_ms = 0.0
         relevance_ms = 0.0
         nli_ms = 0.0
+        overlap_resolution_nli_ms = 0.0
         aggregation_ms = 0.0
 
         compound_reports: list[CompoundClaimVerificationReport] = []
@@ -514,8 +538,10 @@ class VerificationPipelineService:
                 t_win = time.perf_counter()
                 windows: list[EvidenceWindow] = []
                 window_items: list[EvidenceItem] = []
+                parent_items_by_id: dict[str, EvidenceItem] = {}
                 for passage in passages:
                     parent_item = EvidenceItem.from_retrieved_passage(passage)
+                    parent_items_by_id[parent_item.evidence_id] = parent_item
                     for win in self._window_builder(parent_item):
                         windows.append(win)
                         window_items.append(win.to_evidence_item())
@@ -523,8 +549,20 @@ class VerificationPipelineService:
 
                 # Stage 3b: Claim-specific relevance gate (fail closed).
                 t_rel = time.perf_counter()
+                relevance_source_issuer: str | None = None
+                if isolation_id is not None and self._source_context_map is not None:
+                    meta = self._source_context_map.get(("pdf", isolation_id))
+                    if meta is not None and all(
+                        w.source_type == "pdf" and w.source_id == isolation_id
+                        for w in windows
+                    ):
+                        relevance_source_issuer = meta.issuer
                 try:
-                    relevance = assess_windows(claim_text, windows)
+                    relevance = assess_windows(
+                        claim_text,
+                        windows,
+                        source_issuer=relevance_source_issuer,
+                    )
                 except ClaimRelevanceError as exc:
                     logger.error("Claim relevance failed: %s", _sanitize_error_message(exc))
                     raise PipelineRelevanceError(
@@ -621,13 +659,20 @@ class VerificationPipelineService:
                 windows = all_relevant_windows
 
                 # Deterministic guards: NLI entailment is only trusted when the
-                # claim's numbers are in the premise and polarity agrees.
+                # claim's numbers are in the premise and polarity agrees; NLI
+                # contradiction is withheld for narrowly identifiable missing-
+                # evidence and reporting-period mismatch cases.
                 untrusted: dict[str, str] = {}
+                untrusted_contradictions: dict[str, str] = {}
                 for obs in observations:
                     if obs.nli_result.predicted_label is NLILabel.ENTAILMENT:
                         guard = entailment_guard(claim_text, obs.text)
                         if not guard.trusted and guard.reason_code:
                             untrusted[obs.window_id] = guard.reason_code
+                    elif obs.nli_result.predicted_label is NLILabel.CONTRADICTION:
+                        cguard = contradiction_guard(claim_text, obs.text)
+                        if not cguard.trusted and cguard.reason_code:
+                            untrusted_contradictions[obs.window_id] = cguard.reason_code
 
                 # Stage 5: Conflict-aware verdict aggregation.
                 t_agg = time.perf_counter()
@@ -636,7 +681,43 @@ class VerificationPipelineService:
                     observations=observations,
                     policy=policy,
                     untrusted_entailment_windows=untrusted,
+                    untrusted_contradiction_windows=untrusted_contradictions,
                 )
+                aggregation_ms += (time.perf_counter() - t_agg) * 1000.0
+
+                overlap_resolutions: list[OverlapConflictResolutionRecord] = []
+                merged_from_by_window_id: dict[str, list[str]] = {}
+                if (
+                    self._enable_overlap_conflict_resolution
+                    and outcome.has_conflict
+                    and any(
+                        c.scope is ConflictScope.WITHIN_OVERLAP_GROUP
+                        for c in outcome.conflicts
+                    )
+                ):
+                    t_res = time.perf_counter()
+                    (
+                        outcome,
+                        observations,
+                        windows,
+                        overlap_resolutions,
+                        merged_from_by_window_id,
+                        extra_nli_ms,
+                    ) = self._resolve_within_overlap_group_conflicts(
+                        claim_text=claim_text,
+                        outcome=outcome,
+                        observations=observations,
+                        windows=windows,
+                        parent_items_by_id=parent_items_by_id,
+                        policy=policy,
+                    )
+                    res_total_ms = (time.perf_counter() - t_res) * 1000.0
+                    overlap_resolution_nli_ms += extra_nli_ms
+                    # Record non-NLI overlap resolution overhead separately from
+                    # resolution NLI time without clamping away accounting errors.
+                    aggregation_ms += res_total_ms - extra_nli_ms
+
+                t_post_agg = time.perf_counter()
                 if not observations and rejected:
                     outcome = dataclasses.replace(
                         outcome,
@@ -662,7 +743,7 @@ class VerificationPipelineService:
                         observations=observations,
                         policy=policy,
                     )
-                aggregation_ms += (time.perf_counter() - t_agg) * 1000.0
+                aggregation_ms += (time.perf_counter() - t_post_agg) * 1000.0
 
                 atomic_report = self._build_atomic_report(
                     claim_index=global_claim_index,
@@ -672,6 +753,8 @@ class VerificationPipelineService:
                     relevance_by_window=relevance_by_window,
                     rejected=rejected,
                     candidate_count=candidate_count,
+                    overlap_resolutions=overlap_resolutions,
+                    merged_from_by_window_id=merged_from_by_window_id,
                     finding=finding,
                     finding_effect=effect,
                 )
@@ -706,7 +789,8 @@ class VerificationPipelineService:
 
         logger.info(
             "verification_pipeline_completed claims=%d overall=%s total_ms=%.2f "
-            "extraction_ms=%.2f retrieval_ms=%.2f windowing_ms=%.2f relevance_ms=%.2f nli_ms=%.2f aggregation_ms=%.2f",
+            "extraction_ms=%.2f retrieval_ms=%.2f windowing_ms=%.2f relevance_ms=%.2f "
+            "nli_ms=%.2f overlap_resolution_nli_ms=%.2f aggregation_ms=%.2f",
             global_claim_index,
             overall_verdict.value,
             total_ms,
@@ -715,6 +799,7 @@ class VerificationPipelineService:
             windowing_ms,
             relevance_ms,
             nli_ms,
+            overlap_resolution_nli_ms,
             aggregation_ms,
         )
 
@@ -731,9 +816,476 @@ class VerificationPipelineService:
                 windowing_ms=round(windowing_ms, 3),
                 relevance_ms=round(relevance_ms, 3),
                 nli_ms=round(nli_ms, 3),
+                overlap_resolution_nli_ms=round(overlap_resolution_nli_ms, 3),
                 aggregation_ms=round(aggregation_ms, 3),
                 total_ms=round(total_ms, 3),
             ),
+        )
+
+    def _resolve_within_overlap_group_conflicts(
+        self,
+        *,
+        claim_text: str,
+        outcome: ClaimAggregationOutcome,
+        observations: list[WindowNLIObservation],
+        windows: list[EvidenceWindow],
+        parent_items_by_id: dict[str, EvidenceItem],
+        policy: AggregationPolicy,
+    ) -> tuple[
+        ClaimAggregationOutcome,
+        list[WindowNLIObservation],
+        list[EvidenceWindow],
+        list[OverlapConflictResolutionRecord],
+        dict[str, list[str]],
+        float,
+    ]:
+        """Resolve WITHIN_OVERLAP_GROUP conflicts by merging the group's span.
+
+        Cross-chunk (WITHIN_SOURCE) and cross-source (CROSS_SOURCE) conflicts
+        are never modified. Any uncertain resolution, untrusted entailment,
+        token-limit overflow, or missing provenance abstains by preserving the
+        original conflicting windows.
+        """
+        if not outcome.has_conflict:
+            return outcome, observations, windows, [], {}, 0.0
+
+        overlap_conflicts = [
+            c
+            for c in outcome.conflicts
+            if c.scope is ConflictScope.WITHIN_OVERLAP_GROUP
+        ]
+        if not overlap_conflicts:
+            return outcome, observations, windows, [], {}, 0.0
+
+        win_by_id: dict[str, EvidenceWindow] = {}
+        duplicate_window_ids: set[str] = set()
+        for w in windows:
+            existing = win_by_id.get(w.window_id)
+            if existing is None:
+                win_by_id[w.window_id] = w
+            elif existing != w:
+                duplicate_window_ids.add(w.window_id)
+
+        stance_by_id = {s.window_id: s for s in outcome.stances}
+        resolutions: list[OverlapConflictResolutionRecord] = []
+        merged_from_by_window_id: dict[str, list[str]] = {}
+        replaced_window_ids: set[str] = set()
+        added_observations: list[WindowNLIObservation] = []
+        added_windows: list[EvidenceWindow] = []
+        extra_nli_ms = 0.0
+
+        for group in outcome.overlap_groups:
+            group_wids = list(group.window_ids)
+            group_stances = [stance_by_id[wid] for wid in group_wids if wid in stance_by_id]
+            group_entail_stances = [
+                s for s in group_stances if s.effective_label is NLILabel.ENTAILMENT
+            ]
+            group_contra_stances = [
+                s for s in group_stances if s.effective_label is NLILabel.CONTRADICTION
+            ]
+            group_entail = [s.window_id for s in group_entail_stances]
+            group_contra = [s.window_id for s in group_contra_stances]
+            if not group_entail or not group_contra:
+                continue
+
+            # Ensure this specific overlap group's disagreement is itself blocking
+            # under the active policy, so a non-blocking disagreement in one group
+            # is never merged merely because another group triggered has_conflict.
+            if policy.min_conflict_probability is not None:
+                group_strong_e = any(s.decisive for s in group_entail_stances)
+                group_strong_c = any(s.decisive for s in group_contra_stances)
+                if group_strong_e and group_strong_c:
+                    group_is_blocking = True
+                elif group_strong_e or group_strong_c:
+                    group_is_blocking = False
+                else:
+                    group_is_blocking = any(
+                        s.label_probability >= policy.min_conflict_probability
+                        for s in group_entail_stances
+                    ) and any(
+                        s.label_probability >= policy.min_conflict_probability
+                        for s in group_contra_stances
+                    )
+                if not group_is_blocking:
+                    continue
+
+            if any(wid in duplicate_window_ids for wid in group_wids):
+                resolutions.append(
+                    OverlapConflictResolutionRecord(
+                        source_type=group.source_type,
+                        source_id=group.source_id,
+                        chunk_index=group.chunk_index,
+                        original_window_ids=group_wids,
+                        entailment_window_ids=group_entail,
+                        contradiction_window_ids=group_contra,
+                        status="abstained_missing_provenance",
+                        reason=(
+                            "Duplicate or inconsistent window_id detected in overlap group; "
+                            "abstained and preserved original conflict."
+                        ),
+                    )
+                )
+                continue
+
+            group_windows = [win_by_id[wid] for wid in group_wids if wid in win_by_id]
+            if len(group_windows) != len(group_wids) or len(group_windows) < 2:
+                resolutions.append(
+                    OverlapConflictResolutionRecord(
+                        source_type=group.source_type,
+                        source_id=group.source_id,
+                        chunk_index=group.chunk_index,
+                        original_window_ids=group_wids,
+                        entailment_window_ids=group_entail,
+                        contradiction_window_ids=group_contra,
+                        status="abstained_missing_provenance",
+                        reason=(
+                            "Missing window objects for overlap group; abstained "
+                            "and preserved original conflict."
+                        ),
+                    )
+                )
+                continue
+
+            parent_id = group_windows[0].parent_evidence_id
+            parent_item = parent_items_by_id.get(parent_id)
+            if parent_item is None:
+                resolutions.append(
+                    OverlapConflictResolutionRecord(
+                        source_type=group.source_type,
+                        source_id=group.source_id,
+                        chunk_index=group.chunk_index,
+                        original_window_ids=group_wids,
+                        entailment_window_ids=group_entail,
+                        contradiction_window_ids=group_contra,
+                        status="abstained_missing_provenance",
+                        reason=(
+                            "Missing parent evidence item for overlap group; "
+                            "abstained and preserved original conflict."
+                        ),
+                    )
+                )
+                continue
+
+            try:
+                merged_win = build_merged_overlap_window(
+                    parent_evidence=parent_item,
+                    group_windows=group_windows,
+                    sentence_indices=group.sentence_indices,
+                )
+            except ValueError as exc:
+                resolutions.append(
+                    OverlapConflictResolutionRecord(
+                        source_type=group.source_type,
+                        source_id=group.source_id,
+                        chunk_index=group.chunk_index,
+                        original_window_ids=group_wids,
+                        entailment_window_ids=group_entail,
+                        contradiction_window_ids=group_contra,
+                        status="abstained_missing_provenance",
+                        reason=(
+                            f"Could not merge overlap group with intact provenance ({exc}); "
+                            "abstained and preserved original conflict."
+                        ),
+                    )
+                )
+                continue
+
+            merged_item = merged_win.to_evidence_item()
+            t_nli = time.perf_counter()
+            try:
+                merged_results = self._nli_provider.evaluate(
+                    claim_text=claim_text,
+                    evidence=[merged_item],
+                )
+            except NLIInputError as exc:
+                resolutions.append(
+                    OverlapConflictResolutionRecord(
+                        source_type=group.source_type,
+                        source_id=group.source_id,
+                        chunk_index=group.chunk_index,
+                        original_window_ids=group_wids,
+                        entailment_window_ids=group_entail,
+                        contradiction_window_ids=group_contra,
+                        merged_window_id=merged_win.window_id,
+                        merged_sentence_indices=list(merged_win.sentence_indices),
+                        status="abstained_token_limit",
+                        reason=(
+                            f"Merged overlap span exceeded NLI input limits ({exc}); "
+                            "truncation is forbidden, so abstained and preserved original conflict."
+                        ),
+                    )
+                )
+                continue
+            except (NLIModelLoadError, NLIProviderError) as exc:
+                logger.error(
+                    "NLI inference failed during overlap resolution (%s): %s",
+                    type(exc).__name__,
+                    _sanitize_error_message(exc),
+                )
+                resolutions.append(
+                    OverlapConflictResolutionRecord(
+                        source_type=group.source_type,
+                        source_id=group.source_id,
+                        chunk_index=group.chunk_index,
+                        original_window_ids=group_wids,
+                        entailment_window_ids=group_entail,
+                        contradiction_window_ids=group_contra,
+                        merged_window_id=merged_win.window_id,
+                        merged_sentence_indices=list(merged_win.sentence_indices),
+                        status="abstained_nli_error",
+                        reason=(
+                            f"NLI re-evaluation failed during overlap resolution ({type(exc).__name__}); "
+                            "abstained and preserved original conflict."
+                        ),
+                    )
+                )
+                continue
+            except Exception as exc:
+                logger.exception(
+                    "Unexpected NLI provider failure during overlap resolution (%s).",
+                    type(exc).__name__,
+                )
+                resolutions.append(
+                    OverlapConflictResolutionRecord(
+                        source_type=group.source_type,
+                        source_id=group.source_id,
+                        chunk_index=group.chunk_index,
+                        original_window_ids=group_wids,
+                        entailment_window_ids=group_entail,
+                        contradiction_window_ids=group_contra,
+                        merged_window_id=merged_win.window_id,
+                        merged_sentence_indices=list(merged_win.sentence_indices),
+                        status="abstained_nli_error",
+                        reason=(
+                            f"Unexpected NLI failure during overlap resolution ({type(exc).__name__}); "
+                            "abstained and preserved original conflict."
+                        ),
+                    )
+                )
+                continue
+            finally:
+                extra_nli_ms += (time.perf_counter() - t_nli) * 1000.0
+
+            if len(merged_results) != 1:
+                resolutions.append(
+                    OverlapConflictResolutionRecord(
+                        source_type=group.source_type,
+                        source_id=group.source_id,
+                        chunk_index=group.chunk_index,
+                        original_window_ids=group_wids,
+                        entailment_window_ids=group_entail,
+                        contradiction_window_ids=group_contra,
+                        merged_window_id=merged_win.window_id,
+                        merged_sentence_indices=list(merged_win.sentence_indices),
+                        status="abstained_nli_error",
+                        reason=(
+                            f"NLI provider returned {len(merged_results)} results for 1 merged overlap window; "
+                            "abstained and preserved original conflict."
+                        ),
+                    )
+                )
+                continue
+
+            merged_nli = merged_results[0]
+            label = merged_nli.predicted_label
+
+            if label is NLILabel.CONTRADICTION:
+                prob = merged_nli.scores.contradiction
+                if prob >= policy.effective_contradiction_threshold:
+                    cguard = contradiction_guard(claim_text, merged_win.text)
+                    if not cguard.trusted:
+                        resolutions.append(
+                            OverlapConflictResolutionRecord(
+                                source_type=group.source_type,
+                                source_id=group.source_id,
+                                chunk_index=group.chunk_index,
+                                original_window_ids=group_wids,
+                                entailment_window_ids=group_entail,
+                                contradiction_window_ids=group_contra,
+                                merged_window_id=merged_win.window_id,
+                                merged_sentence_indices=list(merged_win.sentence_indices),
+                                status="abstained_untrusted_contradiction",
+                                merged_nli_label=label,
+                                merged_nli_scores=merged_nli.scores,
+                                reason=(
+                                    f"Merged overlapping span contradiction failed deterministic guard "
+                                    f"({cguard.reason_code}); abstained and preserved original conflict."
+                                ),
+                            )
+                        )
+                        continue
+                    status = "resolved_contradiction"
+                    reason = (
+                        "Merged overlapping sentence span produced a decisive, guarded contradiction; "
+                        "preserved genuine same-chunk contradiction."
+                    )
+                else:
+                    resolutions.append(
+                        OverlapConflictResolutionRecord(
+                            source_type=group.source_type,
+                            source_id=group.source_id,
+                            chunk_index=group.chunk_index,
+                            original_window_ids=group_wids,
+                            entailment_window_ids=group_entail,
+                            contradiction_window_ids=group_contra,
+                            merged_window_id=merged_win.window_id,
+                            merged_sentence_indices=list(merged_win.sentence_indices),
+                            status="abstained_uncertain",
+                            merged_nli_label=label,
+                            merged_nli_scores=merged_nli.scores,
+                            reason=(
+                                "Merged overlapping sentence span produced a non-decisive "
+                                "contradiction; abstained and preserved original conflict."
+                            ),
+                        )
+                    )
+                    continue
+            elif label is NLILabel.ENTAILMENT:
+                prob = merged_nli.scores.entailment
+                if prob < policy.effective_entailment_threshold:
+                    resolutions.append(
+                        OverlapConflictResolutionRecord(
+                            source_type=group.source_type,
+                            source_id=group.source_id,
+                            chunk_index=group.chunk_index,
+                            original_window_ids=group_wids,
+                            entailment_window_ids=group_entail,
+                            contradiction_window_ids=group_contra,
+                            merged_window_id=merged_win.window_id,
+                            merged_sentence_indices=list(merged_win.sentence_indices),
+                            status="abstained_uncertain",
+                            merged_nli_label=label,
+                            merged_nli_scores=merged_nli.scores,
+                            reason=(
+                                "Merged overlapping sentence span produced a non-decisive "
+                                "entailment; abstained and preserved original conflict."
+                            ),
+                        )
+                    )
+                    continue
+                guard = entailment_guard(claim_text, merged_win.text)
+                if not guard.trusted:
+                    resolutions.append(
+                        OverlapConflictResolutionRecord(
+                            source_type=group.source_type,
+                            source_id=group.source_id,
+                            chunk_index=group.chunk_index,
+                            original_window_ids=group_wids,
+                            entailment_window_ids=group_entail,
+                            contradiction_window_ids=group_contra,
+                            merged_window_id=merged_win.window_id,
+                            merged_sentence_indices=list(merged_win.sentence_indices),
+                            status="abstained_untrusted_entailment",
+                            merged_nli_label=label,
+                            merged_nli_scores=merged_nli.scores,
+                            reason=(
+                                f"Merged overlapping span entailment failed deterministic guard "
+                                f"({guard.reason_code}); abstained and preserved original conflict."
+                            ),
+                        )
+                    )
+                    continue
+                status = "resolved_entailment"
+                reason = (
+                    "Merged overlapping sentence span resolved split-window conflict "
+                    "into a decisive, guarded entailment."
+                )
+            else:
+                resolutions.append(
+                    OverlapConflictResolutionRecord(
+                        source_type=group.source_type,
+                        source_id=group.source_id,
+                        chunk_index=group.chunk_index,
+                        original_window_ids=group_wids,
+                        entailment_window_ids=group_entail,
+                        contradiction_window_ids=group_contra,
+                        merged_window_id=merged_win.window_id,
+                        merged_sentence_indices=list(merged_win.sentence_indices),
+                        status="abstained_uncertain",
+                        merged_nli_label=label,
+                        merged_nli_scores=merged_nli.scores,
+                        reason=(
+                            "Merged overlapping sentence span was neutral/uncertain; "
+                            "abstained and preserved original conflict."
+                        ),
+                    )
+                )
+                continue
+
+            for wid in group_wids:
+                replaced_window_ids.add(wid)
+                stance = stance_by_id.get(wid)
+                if stance is not None:
+                    replaced_window_ids.update(stance.duplicate_window_ids)
+
+            merged_from_by_window_id[merged_win.window_id] = list(group_wids)
+            added_windows.append(merged_win)
+            added_observations.append(
+                WindowNLIObservation(
+                    window_id=merged_win.window_id,
+                    parent_evidence_id=merged_win.parent_evidence_id,
+                    source_type=merged_win.source_type,
+                    source_id=merged_win.source_id,
+                    chunk_index=merged_win.chunk_index,
+                    sentence_indices=merged_win.sentence_indices,
+                    text=merged_win.text,
+                    nli_result=merged_nli,
+                    evidence=merged_item,
+                )
+            )
+            resolutions.append(
+                OverlapConflictResolutionRecord(
+                    source_type=group.source_type,
+                    source_id=group.source_id,
+                    chunk_index=group.chunk_index,
+                    original_window_ids=group_wids,
+                    entailment_window_ids=group_entail,
+                    contradiction_window_ids=group_contra,
+                    merged_window_id=merged_win.window_id,
+                    merged_sentence_indices=list(merged_win.sentence_indices),
+                    status=status,
+                    merged_nli_label=label,
+                    merged_nli_scores=merged_nli.scores,
+                    reason=reason,
+                )
+            )
+
+        if not added_observations:
+            return outcome, observations, windows, resolutions, merged_from_by_window_id, extra_nli_ms
+
+        updated_observations = [
+            obs for obs in observations if obs.window_id not in replaced_window_ids
+        ] + added_observations
+        updated_windows = [
+            win for win in windows if win.window_id not in replaced_window_ids
+        ] + added_windows
+
+        untrusted: dict[str, str] = {}
+        untrusted_contradictions: dict[str, str] = {}
+        for obs in updated_observations:
+            if obs.nli_result.predicted_label is NLILabel.ENTAILMENT:
+                guard = entailment_guard(claim_text, obs.text)
+                if not guard.trusted and guard.reason_code:
+                    untrusted[obs.window_id] = guard.reason_code
+            elif obs.nli_result.predicted_label is NLILabel.CONTRADICTION:
+                cguard = contradiction_guard(claim_text, obs.text)
+                if not cguard.trusted and cguard.reason_code:
+                    untrusted_contradictions[obs.window_id] = cguard.reason_code
+
+        updated_outcome = aggregate_claim_verdict(
+            claim_text=claim_text,
+            observations=updated_observations,
+            policy=policy,
+            untrusted_entailment_windows=untrusted,
+            untrusted_contradiction_windows=untrusted_contradictions,
+        )
+        return (
+            updated_outcome,
+            updated_observations,
+            updated_windows,
+            resolutions,
+            merged_from_by_window_id,
+            extra_nli_ms,
         )
 
     @staticmethod
@@ -746,10 +1298,13 @@ class VerificationPipelineService:
         relevance_by_window: dict[str, WindowRelevance] | None = None,
         rejected: Sequence[WindowRelevance] = (),
         candidate_count: int | None = None,
+        overlap_resolutions: Sequence[OverlapConflictResolutionRecord] = (),
+        merged_from_by_window_id: dict[str, list[str]] | None = None,
         finding: ArithmeticFinding | None = None,
         finding_effect: str = "",
     ) -> AtomicClaimVerificationReport:
         relevance_by_window = relevance_by_window or {}
+        merged_from_by_window_id = merged_from_by_window_id or {}
         obs_by_win = {o.window_id: o for o in observations}
         win_by_id = {w.window_id: w for w in windows}
         evidence_records: list[EvidenceProvenanceRecord] = []
@@ -777,6 +1332,9 @@ class VerificationPipelineService:
                     model_id=stance.model_id,
                     model_revision=stance.model_revision,
                     duplicate_window_ids=list(stance.duplicate_window_ids),
+                    merged_from_window_ids=list(
+                        merged_from_by_window_id.get(stance.window_id, [])
+                    ),
                     source_window_id=(
                         relevance_by_window[stance.window_id].window.window_id
                         if stance.window_id in relevance_by_window
@@ -786,6 +1344,7 @@ class VerificationPipelineService:
                     ),
                     relevance=_relevance_record(relevance_by_window.get(stance.window_id)),
                     entailment_withheld_reason=stance.entailment_withheld_reason,
+                    contradiction_withheld_reason=stance.contradiction_withheld_reason,
                 )
             )
 
@@ -823,6 +1382,7 @@ class VerificationPipelineService:
             candidate_windows=candidate_count if candidate_count is not None else len(windows),
             relevant_windows=len(windows),
             rejected_evidence=rejected_records,
+            overlap_resolutions=list(overlap_resolutions),
             deterministic_finding=(
                 DeterministicFindingRecord(
                     kind=finding.kind,

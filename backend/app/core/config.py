@@ -117,6 +117,7 @@ class Settings(BaseSettings):
     nli_batch_size: int = Field(default=8, gt=0)
     nli_num_threads: int = Field(default=4, gt=0)
     nli_max_pairs: int = Field(default=50, gt=0)
+    enable_overlap_conflict_resolution: bool = False
 
     @field_validator(
         "nli_max_length",

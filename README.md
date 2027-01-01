@@ -243,6 +243,8 @@ Consult the running OpenAPI schema for request/response models, validation rules
 
 ## Contributing
 
+See [CONTRIBUTING.md](CONTRIBUTING.md) for contribution licensing terms and repository conventions.
+
 1. Verify claims against actual code, diffs, tests, and benchmark JSON outputs.
 2. Register meaningful failures in [FAILURE_ANALYSIS.md](docs/engineering/FAILURE_ANALYSIS.md) instead of hiding them.
 3. Record material design choices as a new sequential `ADR-NNN` under `docs/architecture/decisions/`.
@@ -253,4 +255,9 @@ Consult the running OpenAPI schema for request/response models, validation rules
 
 ## License
 
-No license information is asserted here. Add the applicable license section once a license has been selected and committed to the repository.
+First-party VeriDoc source code is licensed under the **GNU Affero General Public License v3.0 only** (`AGPL-3.0-only`). See [LICENSE](LICENSE) for the full license text.
+
+- **Third-party components:** External libraries, models, datasets, and user-uploaded documents remain under their own respective licenses—see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+- **PyMuPDF:** Used under the **GNU AGPLv3** option of its dual license (no Artifex commercial license is used).
+- **Dependency policy:** See [docs/licensing/DEPENDENCY_POLICY.md](docs/licensing/DEPENDENCY_POLICY.md).
+- **Commercial hosting & network use (AGPL Section 13):** Commercial hosting, deployment, customization, and enterprise services are permitted provided you comply with `AGPL-3.0-only`. Operators running a network-accessible deployment (especially modified versions) must prominently offer users access to the exact Corresponding Source for the deployed version. Configure `VERIDOC_SOURCE_CODE_URL` (and optionally `VERIDOC_DEPLOYED_REVISION`) so API metadata points to the matching source repository without exposing secrets or user data.

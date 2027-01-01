@@ -23,7 +23,7 @@ First-party VeriDoc code is licensed under `AGPL-3.0-only`. Third-party packages
 - `PyMuPDF` (`pymupdf`) is dual-licensed by Artifex under **GNU AGPLv3** or an **Artifex Commercial License**.
 - VeriDoc explicitly adopts **GNU AGPLv3** for `PyMuPDF` and does **not** purchase or rely on an Artifex commercial license.
 - All upstream copyright notices and license files installed with `PyMuPDF` must remain intact.
-- Companion compatibility wheels pulled in by `pymupdf==2.2` (`pymupdf_layout==2.2`, `pymupdf4llm==2.2`) currently omit license fields in wheel `METADATA`; this is tracked in [THIRD_PARTY_NOTICES.md](../../THIRD_PARTY_NOTICES.md) and should be re-checked on future upgrades.
+- Companion transitive compatibility packages pulled in by `pymupdf==2.2` (`pymupdf_layout==2.2`, `pymupdf4llm==2.2`) ship no code and omit license fields, bundled license files, and author metadata in their version `2.2` distributions (and on PyPI `2.2` JSON). They are explicitly classified as **`License: UNVERIFIED — upstream confirmation required.`** in [THIRD_PARTY_NOTICES.md](../../THIRD_PARTY_NOTICES.md). Do not infer their version `2.2` license from `PyMuPDF` or from prior `1.x` releases; re-check on future upgrades.
 
 ### 2.2 General Dependency Categories
 

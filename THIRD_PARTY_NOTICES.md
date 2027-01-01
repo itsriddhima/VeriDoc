@@ -16,12 +16,16 @@ This inventory reflects the exact Python distributions inspected in the backend 
 
 ---
 
-## 2. Companion / Unannotated Transitive Packages (Verify Upstream)
+## 2. Companion / Unverified Transitive Packages
 
-| Package | Version | Package Metadata License | Notes |
+Both packages below are pulled in transitively by `PyMuPDF==2.2`. Each must be evaluated independently from `PyMuPDF`; the absence of license metadata on version `2.2` does **not** establish that either package inherits `PyMuPDF`'s license or Artifex's terms.
+
+| Package | Version | Classification | Evidence Examined & Remaining Uncertainty |
 | --- | --- | --- | --- |
-| `pymupdf_layout` | `2.2` | *(not declared in wheel `METADATA`)* | Empty compatibility package required by `pymupdf==2.2` to prevent pip upgrade issues from `pymupdf-1.x`. Contains no license file in its `dist-info`. Treat as governed by upstream Artifex / PyMuPDF terms pending explicit upstream license metadata. |
-| `pymupdf4llm` | `2.2` | *(not declared in wheel `METADATA`)* | Empty compatibility package required by `pymupdf==2.2` to prevent pip upgrade issues from `pymupdf-1.x`. Contains no license file in its `dist-info`. Treat as governed by upstream Artifex / PyMuPDF terms pending explicit upstream license metadata. |
+| `pymupdf_layout` (`pymupdf-layout`) | `2.2` | **License: UNVERIFIED — upstream confirmation required.** | Installed wheel contains no code and only `INSTALLER`, `METADATA`, `RECORD`, `WHEEL` (no `LICENSE`, `COPYING`, or `NOTICE`). Both installed `METADATA` and PyPI `2.2` JSON (`https://pypi.org/pypi/pymupdf-layout/2.2/json`) omit `license`, `license_expression`, `license_files`, `author`, `project_urls`, and `classifiers`. Its `METADATA` text describes it as an empty compatibility package required by `pymupdf-2.x` to avoid a pip upgrade bug from `1.x`. (For historical reference only, prior version `1.28.2` declared `Dual Licensed - GNU AFFERO GPL 3.0 or Artifex Commercial License`, Author `Artifex`, Source `https://github.com/ArtifexSoftware/pymupdf_layout`, and latest `2.3` metadata likewise omits license fields. Prior-version metadata does not verify version `2.2`.) |
+| `pymupdf4llm` (`pymupdf4llm`) | `2.2` | **License: UNVERIFIED — upstream confirmation required.** | Installed wheel contains no code and only `INSTALLER`, `METADATA`, `RECORD`, `WHEEL` (no `LICENSE`, `COPYING`, or `NOTICE`). Both installed `METADATA` and PyPI `2.2` JSON (`https://pypi.org/pypi/pymupdf4llm/2.2/json`) omit `license`, `license_expression`, `license_files`, `author`, `project_urls`, and `classifiers`. Its `METADATA` text describes it as an empty compatibility package required by `pymupdf-2.x` to avoid a pip upgrade bug from `1.x`. (For historical reference only, prior version `1.28.2` declared `Dual Licensed - GNU AFFERO GPL 3.0 or Artifex Commercial License`, Author `Artifex`, Source `https://github.com/pymupdf/pymupdf4llm`, and latest `2.3` metadata likewise omits license fields. Prior-version metadata does not verify version `2.2`.) |
+
+Nothing in this section changes `PyMuPDF==2.2`'s explicit selection under GNU AGPLv3 (Section 1).
 
 ---
 

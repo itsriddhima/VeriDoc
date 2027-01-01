@@ -94,7 +94,7 @@ flowchart LR
 | Persistence & migrations | SQLite, SQLAlchemy 2.x, Alembic |
 | Retrieval & embeddings | Local Qdrant, Ollama (`nomic-embed-text`, 768-dim), BM25 + RRF |
 | Verification / NLI | ONNX Runtime (`cross-encoder/nli-MiniLM2-L6-H768`, CPU float32) |
-| PDF & web extraction | `pypdf`, `WebFetcher`, `HTMLExtractor` *(in-progress table-extraction work kept uncommitted in `pdf_extractor.py`)* |
+| PDF & web extraction | `PyMuPDF` (page-aware text extraction, repeated header/footer filtering, basic heading detection, and table extraction into `ExtractedTable` records with page number, column headers, rows, optional title/unit hint, bounding box, and header-bound `to_structured_lines()` output), `pypdf` (PDF header/encryption validation and plain-text fallback on PyMuPDF failure), `WebFetcher`, `HTMLExtractor` |
 
 *Not yet in repository:* Frontend UI, browser extension, automated answer revision, authentication/authorization, OCR for scanned PDFs.
 
@@ -207,7 +207,7 @@ Consult the running OpenAPI schema for request/response models, validation rules
 ## Current Limitations
 
 - **NLI capability:** Small cross-encoder (`MiniLM2-L6-H768`) is the primary failure bucket (`17/31` errors in `vdf005` as earliest failure stage).
-- **Table extraction & numerical reasoning:** Flattened tables lose column-header binding and multi-row claims fail single-row relevance gating (`1/6` table/numeric accuracy, including an accidental pass on `KR-N2` via `1.0 > 642.0`).
+- **Table extraction & numerical reasoning:** In the pre-PyMuPDF synthetic baseline (`vdf005`), flattened tables lost column-header binding and multi-row claims failed single-row relevance gating (`1/6` table/numeric accuracy, including an accidental pass on `KR-N2` via `1.0 > 642.0`). Structure-aware PyMuPDF extraction is now committed in `backend/app/services/pdf_extractor.py`, though end-to-end benchmark re-evaluation and multi-row/complex table handling remain open.
 - **Context binding:** Evidence chunks omit document-level entity/subject headers (leaving `VM-S1..S5` neutral on both MiniLM and DeBERTa).
 - **Evaluation generalization:** Current benchmark is small (`N = 60`) and synthetic; real-world PDF evaluation is planned in [REAL_WORLD_EVALUATION_PLAN.md](REAL_WORLD_EVALUATION_PLAN.md).
 - **Security / ops:** No authentication, authorization, OCR for scanned PDFs, or multi-tenant isolation.
@@ -217,7 +217,7 @@ Consult the running OpenAPI schema for request/response models, validation rules
 ## Roadmap
 
 - [ ] Evaluate DeBERTa-v3-base FP32 end-to-end (with `tokenizer_config.json` resolved) on an independent real-world PDF dev split.
-- [ ] Complete and evaluate structured PDF table extraction + column/row binding.
+- [ ] Evaluate the committed PyMuPDF table extraction + column/row binding end-to-end on real-world PDFs and improve multi-row relevance gating.
 - [ ] Fix strict arithmetic operand binding (`KR-N2`) and numeric-bound checks.
 - [ ] Test document-level entity/subject header injection and adjacent-sentence windowing.
 - [ ] Expand evaluation with larger, independently annotated real-world PDF datasets.

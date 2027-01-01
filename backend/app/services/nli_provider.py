@@ -29,9 +29,11 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 import hashlib
 import json
+import logging
 from pathlib import Path, PurePosixPath
 import threading
-from typing import Any, Protocol
+from types import MappingProxyType
+from typing import Any, Literal, Protocol
 
 from huggingface_hub import snapshot_download
 import numpy as np
@@ -56,6 +58,127 @@ _EXPECTED_LABEL_VALUES = frozenset(
 )
 # Hugging Face tokenizers sometimes encode "unbounded" as a huge sentinel int.
 _TOKENIZER_MAX_LEN_SENTINEL = 1_000_000
+
+logger = logging.getLogger(__name__)
+
+ISSUER_CONTEXT_TEMPLATE = "Document issuer: {issuer}\nEvidence: {evidence_text}"
+IssuerContextStatus = Literal["applied", "missing", "invalid", "overflow_fallback"]
+
+
+def _validate_issuer_name(value: Any, name: str = "issuer") -> str:
+    """Validate a trusted document issuer name without normalizing it."""
+    if not isinstance(value, str) or not value.strip() or value != value.strip():
+        raise ValueError(
+            f"{name} must be a non-empty string without leading or trailing whitespace."
+        )
+    if any(ord(ch) < 32 or ord(ch) == 127 for ch in value):
+        raise ValueError(f"{name} must not contain control characters or newlines.")
+    return value
+
+
+@dataclass(frozen=True, slots=True)
+class SourceIssuerMetadata:
+    """Immutable, trusted issuer identity for a single evidence source.
+
+    Intentionally scoped to E1-A: carries only ``(source_type, source_id, issuer)``
+    with no fiscal year, reporting period, CIK, or accession number.
+    """
+
+    source_type: str
+    source_id: str
+    issuer: str
+
+    def __post_init__(self) -> None:
+        _validate_strict_identifier(self.source_type, "source_type")
+        _validate_strict_identifier(self.source_id, "source_id")
+        _validate_issuer_name(self.issuer, "issuer")
+
+    @property
+    def key(self) -> tuple[str, str]:
+        """Strict resolution key: ``(source_type, source_id)``."""
+        return (self.source_type, self.source_id)
+
+
+@dataclass(frozen=True, slots=True)
+class IssuerContextEvent:
+    """Diagnostic record emitted per evidence item when issuer context is enabled."""
+
+    evidence_id: str
+    source_type: str
+    source_id: str
+    status: IssuerContextStatus
+    issuer: str | None = None
+    contextual_token_count: int | None = None
+    raw_token_count: int | None = None
+    effective_max_length: int | None = None
+
+
+def build_source_issuer_map(
+    entries: Sequence[SourceIssuerMetadata],
+) -> Mapping[tuple[str, str], SourceIssuerMetadata]:
+    """Build an immutable mapping keyed strictly by ``(source_type, source_id)``.
+
+    Rejects non-``SourceIssuerMetadata`` entries and duplicate source keys.
+    """
+    if isinstance(entries, (str, bytes)) or not isinstance(entries, Sequence):
+        raise ValueError("entries must be a sequence of SourceIssuerMetadata objects.")
+    mapping: dict[tuple[str, str], SourceIssuerMetadata] = {}
+    for index, entry in enumerate(entries):
+        if not isinstance(entry, SourceIssuerMetadata):
+            raise ValueError(
+                f"entries[{index}] must be a SourceIssuerMetadata instance, "
+                f"got {type(entry).__name__}."
+            )
+        key = entry.key
+        if key in mapping:
+            raise ValueError(
+                f"Duplicate source metadata entry for key {key!r}."
+            )
+        mapping[key] = entry
+    return MappingProxyType(mapping)
+
+
+def _validate_source_context_map(
+    raw_map: Mapping[tuple[str, str], SourceIssuerMetadata],
+) -> Mapping[tuple[str, str], SourceIssuerMetadata]:
+    """Validate and freeze a caller-supplied ``(source_type, source_id)`` metadata map."""
+    if not isinstance(raw_map, Mapping):
+        raise ValueError(
+            "source_context_map must be a mapping of (source_type, source_id) "
+            "to SourceIssuerMetadata."
+        )
+    validated: dict[tuple[str, str], SourceIssuerMetadata] = {}
+    for key, value in raw_map.items():
+        if (
+            not isinstance(key, tuple)
+            or len(key) != 2
+        ):
+            raise ValueError(
+                f"source_context_map key must be a (source_type, source_id) 2-tuple; got {key!r}."
+            )
+        source_type, source_id = key
+        _validate_strict_identifier(source_type, "source_context_map key source_type")
+        _validate_strict_identifier(source_id, "source_context_map key source_id")
+        if not isinstance(value, SourceIssuerMetadata):
+            raise ValueError(
+                f"source_context_map[{key!r}] must be a SourceIssuerMetadata instance, "
+                f"got {type(value).__name__}."
+            )
+        if value.key != key:
+            raise ValueError(
+                f"source_context_map key {key!r} does not match metadata key {value.key!r}."
+            )
+        validated[key] = value
+    return MappingProxyType(validated)
+
+
+def format_nli_premise_with_issuer(issuer: str, evidence_text: str) -> str:
+    """Format an NLI premise string with a validated trusted issuer header."""
+    validated_issuer = _validate_issuer_name(issuer, "issuer")
+    return ISSUER_CONTEXT_TEMPLATE.format(
+        issuer=validated_issuer,
+        evidence_text=evidence_text,
+    )
 
 
 class NLIProviderError(Exception):
@@ -248,6 +371,8 @@ class CrossEncoderNLIProvider:
         snapshot_resolver: Callable[[], Path] | None = None,
         tokenizer_loader: Callable[[Path], Any] | None = None,
         session_factory: Callable[[Path, int], Any] | None = None,
+        enable_issuer_context: bool = False,
+        source_context_map: Mapping[tuple[str, str], SourceIssuerMetadata] | None = None,
     ) -> None:
         self._model_id = _validate_strict_identifier(
             model_id if model_id is not None else settings.nli_model_id,
@@ -315,9 +440,36 @@ class CrossEncoderNLIProvider:
         self._tokenizer_loader = tokenizer_loader or _default_tokenizer_loader
         self._session_factory = session_factory or _default_session_factory
 
+        if not isinstance(enable_issuer_context, bool):
+            raise ValueError("enable_issuer_context must be a boolean.")
+        self._enable_issuer_context = enable_issuer_context
+        self._source_context_map: Mapping[tuple[str, str], SourceIssuerMetadata] = (
+            _validate_source_context_map(source_context_map)
+            if source_context_map is not None
+            else MappingProxyType({})
+        )
+        self._issuer_context_lock = threading.Lock()
+        self._issuer_context_events: list[IssuerContextEvent] = []
+
         self._load_lock = threading.Lock()
         self._infer_semaphore = threading.Semaphore(1)
         self._runtime: _LoadedRuntime | None = None
+
+    @property
+    def enable_issuer_context(self) -> bool:
+        """Whether optional trusted issuer context injection is enabled."""
+        return self._enable_issuer_context
+
+    @property
+    def issuer_context_events(self) -> tuple[IssuerContextEvent, ...]:
+        """Immutable snapshot of per-item issuer context events recorded so far."""
+        with self._issuer_context_lock:
+            return tuple(self._issuer_context_events)
+
+    def clear_issuer_context_events(self) -> None:
+        """Clear recorded issuer context diagnostic events."""
+        with self._issuer_context_lock:
+            self._issuer_context_events.clear()
 
     @property
     def model_id(self) -> str:
@@ -355,12 +507,13 @@ class CrossEncoderNLIProvider:
             )
 
         runtime = self._ensure_loaded()
-        encodings = self._encode_and_validate_pairs(
+        encodings, context_events = self._encode_and_validate_pairs(
             runtime=runtime,
             claim_text=claim_text,
             items=items,
+            enable_issuer_context=self._enable_issuer_context,
+            source_context_map=self._source_context_map,
         )
-
         with self._infer_semaphore:
             results: list[NLIResult] = []
             for start in range(0, len(items), self._batch_size):
@@ -372,6 +525,10 @@ class CrossEncoderNLIProvider:
                     batch_encodings=batch_encodings,
                 )
                 results.extend(batch_results)
+
+        if context_events:
+            with self._issuer_context_lock:
+                self._issuer_context_events.extend(context_events)
 
         return tuple(results)
 
@@ -728,46 +885,191 @@ class CrossEncoderNLIProvider:
         return ("token_type_ids" in input_names), output_meta.name
 
     @staticmethod
+    def _encode_single_pair(
+        *,
+        runtime: _LoadedRuntime,
+        premise_text: str,
+        claim_text: str,
+        pair_index: int,
+        evidence_id: str,
+    ) -> tuple[Any, int]:
+        try:
+            # Fixed NLI semantics: Premise = evidence text (optionally with trusted
+            # issuer header when enabled), Hypothesis = claim text.
+            encoding = runtime.tokenizer.encode(premise_text, claim_text)
+        except Exception as exc:
+            raise NLIInferenceError(
+                f"Tokenizer failed on pair index {pair_index} "
+                f"(evidence_id='{evidence_id}'): {exc}"
+            ) from exc
+
+        ids = getattr(encoding, "ids", None)
+        attention_mask = getattr(encoding, "attention_mask", None)
+        if not isinstance(ids, (list, tuple)) or not isinstance(
+            attention_mask, (list, tuple)
+        ):
+            raise NLIInferenceError(
+                "Tokenizer encoding is missing valid 'ids' or 'attention_mask' sequences."
+            )
+        token_count = len(ids)
+        if token_count == 0 or len(attention_mask) != token_count:
+            raise NLIInferenceError(
+                f"Tokenizer produced invalid token/mask lengths ({token_count}, {len(attention_mask)})."
+            )
+        return encoding, token_count
+
+    @staticmethod
+    def _resolve_issuer_for_item(
+        item: EvidenceItem,
+        source_context_map: Mapping[tuple[str, str], SourceIssuerMetadata],
+    ) -> tuple[str | None, IssuerContextStatus]:
+        """Resolve trusted issuer metadata strictly by ``(source_type, source_id)``."""
+        key = (item.source_type, item.source_id)
+        if key not in source_context_map:
+            return None, "missing"
+        entry = source_context_map[key]
+        if not isinstance(entry, SourceIssuerMetadata) or entry.key != key:
+            logger.warning(
+                "Invalid issuer metadata entry for source key %r (evidence_id=%s); falling back to raw evidence.",
+                key,
+                item.evidence_id,
+            )
+            return None, "invalid"
+        try:
+            issuer = _validate_issuer_name(entry.issuer, "issuer")
+        except ValueError:
+            logger.warning(
+                "Invalid issuer value for source key %r (evidence_id=%s); falling back to raw evidence.",
+                key,
+                item.evidence_id,
+            )
+            return None, "invalid"
+        return issuer, "applied"
+
+    @classmethod
     def _encode_and_validate_pairs(
+        cls,
         *,
         runtime: _LoadedRuntime,
         claim_text: str,
         items: Sequence[EvidenceItem],
-    ) -> list[Any]:
+        enable_issuer_context: bool = False,
+        source_context_map: Mapping[tuple[str, str], SourceIssuerMetadata] | None = None,
+    ) -> tuple[list[Any], list[IssuerContextEvent]]:
         encodings: list[Any] = []
+        events: list[IssuerContextEvent] = []
+        context_map = source_context_map if source_context_map is not None else MappingProxyType({})
+
         for pair_index, item in enumerate(items):
-            try:
-                # Fixed NLI semantics: Premise = evidence text, Hypothesis = claim text.
-                encoding = runtime.tokenizer.encode(item.text, claim_text)
-            except Exception as exc:
-                raise NLIInferenceError(
-                    f"Tokenizer failed on pair index {pair_index} "
-                    f"(evidence_id='{item.evidence_id}'): {exc}"
-                ) from exc
-
-            ids = getattr(encoding, "ids", None)
-            attention_mask = getattr(encoding, "attention_mask", None)
-            if not isinstance(ids, (list, tuple)) or not isinstance(
-                attention_mask, (list, tuple)
-            ):
-                raise NLIInferenceError(
-                    "Tokenizer encoding is missing valid 'ids' or 'attention_mask' sequences."
+            if not enable_issuer_context:
+                encoding, token_count = cls._encode_single_pair(
+                    runtime=runtime,
+                    premise_text=item.text,
+                    claim_text=claim_text,
+                    pair_index=pair_index,
+                    evidence_id=item.evidence_id,
                 )
-            token_count = len(ids)
-            if token_count == 0 or len(attention_mask) != token_count:
-                raise NLIInferenceError(
-                    f"Tokenizer produced invalid token/mask lengths ({token_count}, {len(attention_mask)})."
-                )
+                if token_count > runtime.effective_max_length:
+                    raise NLIInputError(
+                        f"NLI input pair at index {pair_index} "
+                        f"(evidence_id='{item.evidence_id}') has {token_count} tokens, "
+                        f"exceeding maximum allowed length {runtime.effective_max_length}. "
+                        "Truncation is not permitted."
+                    )
+                encodings.append(encoding)
+                continue
 
-            if token_count > runtime.effective_max_length:
+            issuer, status = cls._resolve_issuer_for_item(item, context_map)
+            if issuer is None:
+                encoding, raw_token_count = cls._encode_single_pair(
+                    runtime=runtime,
+                    premise_text=item.text,
+                    claim_text=claim_text,
+                    pair_index=pair_index,
+                    evidence_id=item.evidence_id,
+                )
+                if raw_token_count > runtime.effective_max_length:
+                    raise NLIInputError(
+                        f"NLI input pair at index {pair_index} "
+                        f"(evidence_id='{item.evidence_id}') has {raw_token_count} tokens, "
+                        f"exceeding maximum allowed length {runtime.effective_max_length}. "
+                        "Truncation is not permitted."
+                    )
+                events.append(
+                    IssuerContextEvent(
+                        evidence_id=item.evidence_id,
+                        source_type=item.source_type,
+                        source_id=item.source_id,
+                        status=status,
+                        raw_token_count=raw_token_count,
+                        effective_max_length=runtime.effective_max_length,
+                    )
+                )
+                encodings.append(encoding)
+                continue
+
+            contextual_premise = format_nli_premise_with_issuer(issuer, item.text)
+            ctx_encoding, ctx_token_count = cls._encode_single_pair(
+                runtime=runtime,
+                premise_text=contextual_premise,
+                claim_text=claim_text,
+                pair_index=pair_index,
+                evidence_id=item.evidence_id,
+            )
+            if ctx_token_count <= runtime.effective_max_length:
+                events.append(
+                    IssuerContextEvent(
+                        evidence_id=item.evidence_id,
+                        source_type=item.source_type,
+                        source_id=item.source_id,
+                        status="applied",
+                        issuer=issuer,
+                        contextual_token_count=ctx_token_count,
+                        effective_max_length=runtime.effective_max_length,
+                    )
+                )
+                encodings.append(ctx_encoding)
+                continue
+
+            # Context pushed pair over the token limit: fall back to raw evidence
+            # without silent truncation and record the omission only if raw fits.
+            raw_encoding, raw_token_count = cls._encode_single_pair(
+                runtime=runtime,
+                premise_text=item.text,
+                claim_text=claim_text,
+                pair_index=pair_index,
+                evidence_id=item.evidence_id,
+            )
+            if raw_token_count > runtime.effective_max_length:
                 raise NLIInputError(
                     f"NLI input pair at index {pair_index} "
-                    f"(evidence_id='{item.evidence_id}') has {token_count} tokens, "
+                    f"(evidence_id='{item.evidence_id}') has {raw_token_count} tokens, "
                     f"exceeding maximum allowed length {runtime.effective_max_length}. "
                     "Truncation is not permitted."
                 )
-            encodings.append(encoding)
-        return encodings
+            events.append(
+                IssuerContextEvent(
+                    evidence_id=item.evidence_id,
+                    source_type=item.source_type,
+                    source_id=item.source_id,
+                    status="overflow_fallback",
+                    issuer=issuer,
+                    contextual_token_count=ctx_token_count,
+                    raw_token_count=raw_token_count,
+                    effective_max_length=runtime.effective_max_length,
+                )
+            )
+            logger.warning(
+                "Issuer context caused token overflow for evidence_id=%s (%d > %d); "
+                "falling back to raw evidence (%d tokens).",
+                item.evidence_id,
+                ctx_token_count,
+                runtime.effective_max_length,
+                raw_token_count,
+            )
+            encodings.append(raw_encoding)
+
+        return encodings, events
 
     def _run_batch(
         self,

@@ -4,7 +4,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
-from .api.routes import claims, documents, health, verification, web_sources
+from .api.routes import claims, documents, health, legal, verification, web_sources
 from .core.config import settings
 from .services.evidence_retrieval import EvidenceRetrievalService
 from .services.nli_provider import CrossEncoderNLIProvider
@@ -35,14 +35,28 @@ async def lifespan(app: FastAPI):
 def create_app() -> FastAPI:
     """Create and configure the VeriDoc FastAPI application."""
 
+    description = (
+        f"{settings.app_description}\n\n"
+        f"Licensed under {settings.license_spdx}. "
+        f"Corresponding Source: {settings.source_code_url}"
+    )
+    if settings.deployed_revision:
+        description = f"{description} (revision: {settings.deployed_revision})"
+
     app = FastAPI(
         title=settings.app_title,
-        description=settings.app_description,
+        description=description,
         version=settings.app_version,
+        license_info={
+            "name": settings.license_spdx,
+            "identifier": settings.license_spdx,
+            "url": settings.license_url,
+        },
         lifespan=lifespan,
     )
 
     app.include_router(health.router)
+    app.include_router(legal.router)
 
     app.include_router(
         documents.router,

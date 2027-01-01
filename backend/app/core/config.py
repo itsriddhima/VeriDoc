@@ -60,6 +60,11 @@ class Settings(BaseSettings):
     app_description: str = "API for PDF ingestion and document management"
     app_version: str = "0.1.0"
 
+    license_spdx: str = "AGPL-3.0-only"
+    license_url: str = "https://github.com/itsriddhima/VeriDoc/blob/main/LICENSE"
+    source_code_url: str = "https://github.com/itsriddhima/VeriDoc"
+    deployed_revision: str | None = None
+
     upload_dir: Path = _BACKEND_DIR / "uploads"
     max_upload_size: int = 10 * 1024 * 1024
     allowed_content_types: list[str] = ["application/pdf"]

@@ -1,0 +1,22 @@
+{
+  "experiment_id": "e1a_issuer_context_v1",
+  "run_label": "e1a_issuer_context_v1",
+  "dataset_id": "vm_p1_relevance_real_v1",
+  "manifest_path": "benchmarks/datasets/vm_p1_relevance_real_v1/manifests/dataset_manifest.json",
+  "nli_model": "deberta_fp32",
+  "enable_issuer_context": true,
+  "issuer_context_format": "Document issuer: {issuer}\nEvidence: {evidence_text}",
+  "excluded_fields": [
+    "fiscal_year",
+    "reporting_period",
+    "sec_cik",
+    "sec_accession_number",
+    "filename"
+  ],
+  "preserve_existing_runs": [
+    "baseline",
+    "c1_zero_df_entity_clamp_v1",
+    "retrieval_fullpool_v1",
+    "table_windows_v1"
+  ]
+}

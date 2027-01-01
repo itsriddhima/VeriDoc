@@ -7,6 +7,22 @@ from ...core.config import settings
 router = APIRouter()
 
 
+def format_legal_description() -> str:
+    """Build the OpenAPI license/source notice consistently with GET /legal."""
+
+    notice = (
+        f"Licensed under {settings.license_spdx}. "
+        f"Corresponding Source: {settings.source_code_url}"
+    )
+    if settings.deployed_revision:
+        return f"{notice} (revision: {settings.deployed_revision})"
+    return (
+        f"{notice} (development default; configure VERIDOC_SOURCE_CODE_URL "
+        "with an immutable commit permalink and VERIDOC_DEPLOYED_REVISION "
+        "for hosted deployments)"
+    )
+
+
 @router.get("/legal", status_code=status.HTTP_200_OK, tags=["legal"])
 async def legal_info():
     """Return license and Corresponding Source metadata (AGPL-3.0-only, Section 13)."""

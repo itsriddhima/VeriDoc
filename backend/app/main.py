@@ -35,13 +35,7 @@ async def lifespan(app: FastAPI):
 def create_app() -> FastAPI:
     """Create and configure the VeriDoc FastAPI application."""
 
-    description = (
-        f"{settings.app_description}\n\n"
-        f"Licensed under {settings.license_spdx}. "
-        f"Corresponding Source: {settings.source_code_url}"
-    )
-    if settings.deployed_revision:
-        description = f"{description} (revision: {settings.deployed_revision})"
+    description = f"{settings.app_description}\n\n{legal.format_legal_description()}"
 
     app = FastAPI(
         title=settings.app_title,

@@ -2,6 +2,7 @@
 """Application configuration using Pydantic Settings."""
 
 from pathlib import Path, PurePosixPath
+from urllib.parse import urlsplit
 
 from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -36,6 +37,20 @@ def _validate_nli_companion_filename(name: object) -> str:
             f"allowed keys are {sorted(_ALLOWED_NLI_COMPANION_FILES)}."
         )
     return name
+
+
+def _validate_public_http_url(value: object, field_name: str) -> str:
+    if not isinstance(value, str):
+        raise ValueError(f"{field_name} must be an HTTP(S) URL string.")
+    cleaned = value.strip()
+    if not cleaned or any(ch.isspace() for ch in cleaned):
+        raise ValueError(f"{field_name} must be a non-empty HTTP(S) URL without whitespace.")
+    parsed = urlsplit(cleaned)
+    if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+        raise ValueError(f"{field_name} must use http:// or https:// with a valid host.")
+    if parsed.username is not None or parsed.password is not None:
+        raise ValueError(f"{field_name} must not contain embedded credentials.")
+    return cleaned
 
 
 def _validate_sha256_setting(value: str) -> str:
@@ -123,6 +138,21 @@ class Settings(BaseSettings):
     nli_num_threads: int = Field(default=4, gt=0)
     nli_max_pairs: int = Field(default=50, gt=0)
     enable_overlap_conflict_resolution: bool = False
+
+    @field_validator("license_url", "source_code_url", mode="before")
+    @classmethod
+    def _validate_legal_urls(cls, value: object, info) -> str:
+        return _validate_public_http_url(value, info.field_name or "url")
+
+    @field_validator("deployed_revision", mode="before")
+    @classmethod
+    def _normalize_deployed_revision(cls, value: object) -> str | None:
+        if value is None:
+            return None
+        if not isinstance(value, str):
+            raise ValueError("deployed_revision must be a string or null.")
+        cleaned = value.strip()
+        return cleaned or None
 
     @field_validator(
         "nli_max_length",

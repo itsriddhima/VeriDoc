@@ -42,8 +42,15 @@ VeriDoc permits commercial hosting, deployment, customization, and enterprise se
 
 Operators running VeriDoc (especially modified versions) over a network must:
 
-1. **Satisfy AGPL Section 13:** Prominently offer all users interacting remotely with the service access to the **Corresponding Source** of the exact deployed version (including modifications) at no charge via a standard public network server.
-2. **Keep source metadata accurate:** Configure `VERIDOC_SOURCE_CODE_URL` (and optionally `VERIDOC_DEPLOYED_REVISION`) so the API's `/legal` endpoint and OpenAPI documentation (`/docs`, `/redoc`, `/openapi.json`) point to the exact corresponding source for the running build.
+1. **Satisfy AGPL Section 13:** Prominently offer all users interacting remotely with the service access to the **Corresponding Source** of the exact deployed version (including all modifications) at no charge via a standard public network server.
+2. **Configure immutable deployment source metadata:**
+   - Local development defaults (`VERIDOC_SOURCE_CODE_URL` pointing to the repository root, `VERIDOC_DEPLOYED_REVISION` unset) keep local startup convenient and are explicitly labeled as development defaults in OpenAPI metadata.
+   - Before exposing any hosted or production deployment, operators **must** configure:
+     - `VERIDOC_SOURCE_CODE_URL` as an immutable permalink to the exact running revision (for example, `https://github.com/itsriddhima/VeriDoc/tree/<FULL_COMMIT_SHA>`). Do **not** point production deployments at a moving `main` branch URL.
+     - `VERIDOC_DEPLOYED_REVISION` as the exact deployed Git commit SHA (preferably the full 40-character SHA).
+     - Optionally `VERIDOC_LICENSE_URL` if hosting a copy of `LICENSE` on the same immutable revision/host.
+   - Both `/legal` and the OpenAPI description reflect these configured values consistently. URL validation rejects non-HTTP(S) schemes and embedded credentials.
+   - Merely exposing `/legal` or OpenAPI links does **not** by itself guarantee full AGPL compliance; operators remain responsible for ensuring the linked source is publicly accessible, complete, free of charge, and matches the running build.
 3. **Never leak private data:** Corresponding Source covers program source code and build/configuration scripts—never customer data, uploaded PDFs, Qdrant indexes, SQLite databases, API keys, credentials, or `.env` secrets.
 4. **Respect third-party terms separately:** Verify separate model, dataset, and external-service licenses (Ollama, Qdrant, Hugging Face models, etc.) for commercial use.
 

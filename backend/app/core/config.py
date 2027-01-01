@@ -4,7 +4,7 @@
 from pathlib import Path, PurePosixPath
 from urllib.parse import urlsplit
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -152,7 +152,30 @@ class Settings(BaseSettings):
         if not isinstance(value, str):
             raise ValueError("deployed_revision must be a string or null.")
         cleaned = value.strip()
-        return cleaned or None
+        if not cleaned:
+            return None
+        normalized = cleaned.lower()
+        if len(normalized) != 40 or any(ch not in _HEX_CHARS for ch in normalized):
+            raise ValueError(
+                "deployed_revision must be a full 40-character hexadecimal Git commit SHA."
+            )
+        return normalized
+
+    @model_validator(mode="after")
+    def _validate_source_url_matches_revision(self) -> "Settings":
+        if self.deployed_revision is None:
+            return self
+        path_segments = {
+            segment.lower()
+            for segment in urlsplit(self.source_code_url).path.split("/")
+            if segment
+        }
+        if self.deployed_revision not in path_segments:
+            raise ValueError(
+                "source_code_url must include the exact deployed_revision "
+                "40-character commit SHA as a URL path segment."
+            )
+        return self
 
     @field_validator(
         "nli_max_length",

@@ -46,8 +46,8 @@ Operators running VeriDoc (especially modified versions) over a network must:
 2. **Configure immutable deployment source metadata:**
    - Local development defaults (`VERIDOC_SOURCE_CODE_URL` pointing to the repository root, `VERIDOC_DEPLOYED_REVISION` unset) keep local startup convenient and are explicitly labeled as development defaults in OpenAPI metadata.
    - Before exposing any hosted or production deployment, operators **must** configure:
-     - `VERIDOC_SOURCE_CODE_URL` as an immutable permalink to the exact running revision (for example, `https://github.com/itsriddhima/VeriDoc/tree/<FULL_COMMIT_SHA>`). Do **not** point production deployments at a moving `main` branch URL.
-     - `VERIDOC_DEPLOYED_REVISION` as the exact deployed Git commit SHA (preferably the full 40-character SHA).
+     - `VERIDOC_DEPLOYED_REVISION` as the exact full 40-character hexadecimal Git commit SHA of the deployed build (short hashes, labels like `main`/`latest`, and non-hex strings are rejected; valid uppercase hex is normalized to lowercase).
+     - `VERIDOC_SOURCE_CODE_URL` as an immutable permalink containing that exact 40-character SHA as a distinct URL path segment (for example, `https://github.com/itsriddhima/VeriDoc/tree/<FULL_COMMIT_SHA>`). Moving branch URLs such as `/tree/main`, different SHAs, and query/fragment-only matches are rejected at settings validation time.
      - Optionally `VERIDOC_LICENSE_URL` if hosting a copy of `LICENSE` on the same immutable revision/host.
    - Both `/legal` and the OpenAPI description reflect these configured values consistently. URL validation rejects non-HTTP(S) schemes and embedded credentials.
    - Merely exposing `/legal` or OpenAPI links does **not** by itself guarantee full AGPL compliance; operators remain responsible for ensuring the linked source is publicly accessible, complete, free of charge, and matches the running build.

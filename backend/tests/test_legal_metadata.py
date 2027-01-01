@@ -1,4 +1,4 @@
-"""Tests for AGPL license and deployment-specific source-code metadata."""
+"""Tests for AGPL license and immutable deployed source-code metadata."""
 
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
@@ -7,6 +7,9 @@ import pytest
 from app.core.config import Settings, settings
 from app.main import create_app
 
+_SHA = "0123456789abcdef0123456789abcdef01234567"
+_OTHER_SHA = "fedcba9876543210fedcba9876543210fedcba98"
+
 
 def _make_bare_client() -> TestClient:
     """Create a TestClient without invoking external-service lifespan startup."""
@@ -14,6 +17,13 @@ def _make_bare_client() -> TestClient:
 
 
 def test_legal_endpoint_default_local_development_behavior(monkeypatch):
+    monkeypatch.delenv("VERIDOC_SOURCE_CODE_URL", raising=False)
+    monkeypatch.delenv("VERIDOC_DEPLOYED_REVISION", raising=False)
+    loaded = Settings(_env_file=None)
+    assert loaded.source_code_url == "https://github.com/itsriddhima/VeriDoc"
+    assert loaded.deployed_revision is None
+
+    monkeypatch.setattr(settings, "source_code_url", loaded.source_code_url)
     monkeypatch.setattr(settings, "deployed_revision", None)
     client = _make_bare_client()
 
@@ -46,16 +56,36 @@ def test_legal_endpoint_default_local_development_behavior(monkeypatch):
     assert "development default" in info["description"]
 
 
-def test_settings_accepts_immutable_source_url_and_revision_env(monkeypatch):
-    sha = "0123456789abcdef0123456789abcdef01234567"
-    immutable_url = f"https://github.com/itsriddhima/VeriDoc/tree/{sha}"
+@pytest.mark.parametrize(
+    "url_template",
+    [
+        "https://github.com/itsriddhima/VeriDoc/tree/{sha}",
+        "https://github.com/itsriddhima/VeriDoc/commit/{sha}",
+        "https://github.com/itsriddhima/VeriDoc/blob/{sha}/README.md",
+        "https://example.org/org/veridoc-fork/tree/{sha}",
+    ],
+)
+def test_settings_accepts_matching_full_sha_path_segment(monkeypatch, url_template):
+    immutable_url = url_template.format(sha=_SHA)
     monkeypatch.setenv("VERIDOC_SOURCE_CODE_URL", immutable_url)
-    monkeypatch.setenv("VERIDOC_DEPLOYED_REVISION", f"  {sha}  ")
+    monkeypatch.setenv("VERIDOC_DEPLOYED_REVISION", _SHA)
 
     loaded = Settings(_env_file=None)
 
     assert loaded.source_code_url == immutable_url
-    assert loaded.deployed_revision == sha
+    assert loaded.deployed_revision == _SHA
+
+
+def test_settings_normalizes_whitespace_and_uppercase_sha(monkeypatch):
+    upper_sha = _SHA.upper()
+    immutable_url = f"https://github.com/itsriddhima/VeriDoc/tree/{upper_sha}"
+    monkeypatch.setenv("VERIDOC_SOURCE_CODE_URL", immutable_url)
+    monkeypatch.setenv("VERIDOC_DEPLOYED_REVISION", f"  {upper_sha}  ")
+
+    loaded = Settings(_env_file=None)
+
+    assert loaded.source_code_url == immutable_url
+    assert loaded.deployed_revision == _SHA
 
 
 def test_settings_normalizes_blank_deployed_revision_to_none(monkeypatch):
@@ -64,6 +94,52 @@ def test_settings_normalizes_blank_deployed_revision_to_none(monkeypatch):
     loaded = Settings(_env_file=None)
 
     assert loaded.deployed_revision is None
+
+
+@pytest.mark.parametrize(
+    "bad_revision",
+    [
+        _SHA[:7],  # short hash
+        _SHA[:39],  # shorter than 40 chars
+        f"{_SHA}a",  # longer than 40 chars
+        "g" * 40,  # non-hexadecimal
+        f"{_SHA[:-1]}z",  # non-hexadecimal character
+        "main",
+        "latest",
+        "production",
+        "abc123",
+        "revision-1",
+    ],
+)
+def test_settings_rejects_invalid_deployed_revision(monkeypatch, bad_revision):
+    monkeypatch.setenv("VERIDOC_SOURCE_CODE_URL", f"https://github.com/itsriddhima/VeriDoc/tree/{bad_revision}")
+    monkeypatch.setenv("VERIDOC_DEPLOYED_REVISION", bad_revision)
+
+    with pytest.raises(ValidationError, match="40-character hexadecimal"):
+        Settings(_env_file=None)
+
+
+@pytest.mark.parametrize(
+    "mismatched_url",
+    [
+        "https://github.com/itsriddhima/VeriDoc",
+        "https://github.com/itsriddhima/VeriDoc/tree/main",
+        "https://github.com/itsriddhima/VeriDoc/tree/develop",
+        f"https://github.com/itsriddhima/VeriDoc/tree/{_OTHER_SHA}",
+        f"https://github.com/itsriddhima/VeriDoc/tree/prefix{_SHA}",
+        f"https://github.com/itsriddhima/VeriDoc/tree/{_SHA}suffix",
+        f"https://github.com/itsriddhima/VeriDoc/tree/main?rev={_SHA}",
+        f"https://github.com/itsriddhima/VeriDoc/tree/main#{_SHA}",
+    ],
+)
+def test_settings_rejects_source_url_not_matching_deployed_revision(
+    monkeypatch, mismatched_url
+):
+    monkeypatch.setenv("VERIDOC_SOURCE_CODE_URL", mismatched_url)
+    monkeypatch.setenv("VERIDOC_DEPLOYED_REVISION", _SHA)
+
+    with pytest.raises(ValidationError, match="URL path segment"):
+        Settings(_env_file=None)
 
 
 @pytest.mark.parametrize(
@@ -84,10 +160,9 @@ def test_settings_rejects_unsafe_legal_urls(monkeypatch, bad_url):
 
 
 def test_legal_endpoint_and_openapi_are_consistent_for_deployed_revision(monkeypatch):
-    sha = "fedcba9876543210fedcba9876543210fedcba98"
-    immutable_url = f"https://example.org/org/veridoc-fork/tree/{sha}"
+    immutable_url = f"https://example.org/org/veridoc-fork/tree/{_OTHER_SHA}"
     monkeypatch.setattr(settings, "source_code_url", immutable_url)
-    monkeypatch.setattr(settings, "deployed_revision", sha)
+    monkeypatch.setattr(settings, "deployed_revision", _OTHER_SHA)
 
     client = _make_bare_client()
 
@@ -95,7 +170,7 @@ def test_legal_endpoint_and_openapi_are_consistent_for_deployed_revision(monkeyp
     assert legal_resp.status_code == 200
     legal_payload = legal_resp.json()
     assert legal_payload["source_code_url"] == immutable_url
-    assert legal_payload["deployed_revision"] == sha
+    assert legal_payload["deployed_revision"] == _OTHER_SHA
 
     openapi_resp = client.get("/openapi.json")
     assert openapi_resp.status_code == 200

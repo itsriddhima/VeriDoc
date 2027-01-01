@@ -247,10 +247,10 @@ class QdrantVectorStore:
         source_type: str | None = None,
         source_id: str | None = None,
         document_id: str | None = None,
-        limit: int = 500,
+        limit: int | None = 500,
     ) -> list[RetrievedPassage]:
         """List stored passages matching the exact source/document isolation filter."""
-        if limit <= 0:
+        if limit is not None and limit <= 0:
             raise ValueError("limit must be positive.")
 
         if document_id is not None:
@@ -278,8 +278,8 @@ class QdrantVectorStore:
             )
             passages: list[RetrievedPassage] = []
             offset: Any = None
-            while len(passages) < limit:
-                batch_limit = min(200, limit - len(passages))
+            while limit is None or len(passages) < limit:
+                batch_limit = 200 if limit is None else min(200, limit - len(passages))
                 points, offset = self.client.scroll(
                     collection_name=self.collection_name,
                     scroll_filter=scroll_filter,
@@ -320,6 +320,7 @@ class QdrantVectorStore:
         except Exception as exc:
             raise VectorStoreError(f"Qdrant scroll failed: {exc}") from exc
 
+        passages.sort(key=lambda p: (p.source_type, p.source_id, p.chunk_index))
         return passages
 
     def delete_source_chunks(self, source_type: str, source_id: str) -> None:

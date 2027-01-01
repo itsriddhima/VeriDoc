@@ -7,7 +7,7 @@ import pytest
 from app.services.embedding_provider import EmbeddingProviderError
 from app.services.evidence_retrieval import EvidenceRetrievalService
 from app.services.pdf_extractor import ExtractedPage
-from app.services.text_chunker import TextChunker
+from app.services.text_chunker import TextChunk, TextChunker
 from app.services.vector_store import QdrantVectorStore
 
 
@@ -286,3 +286,96 @@ def test_hybrid_search_can_be_disabled_for_dense_only_mode():
     results = service.retrieve("Mars moons", document_id="doc-dense", top_k=5)
     assert len(results) == 1
     assert results[0].score == pytest.approx(1.0)
+
+
+def test_hybrid_retrieve_scans_full_document_beyond_500_chunks():
+    """Document-scoped BM25+RRF must retrieve relevant chunks beyond index 500."""
+    embedder = FakeEmbeddingProvider()
+    store = QdrantVectorStore(path=":memory:", collection_name="large_doc_test", vector_size=768)
+    service = EvidenceRetrievalService(
+        embedding_provider=embedder,
+        vector_store=store,
+        default_top_k=3,
+        hybrid_search=True,
+        rrf_k=60,
+        hybrid_candidate_limit=20,
+    )
+
+    total_chunks = 650
+    target_index = 610
+    chunks = [
+        TextChunk(
+            source_type="pdf",
+            source_id="doc-large",
+            chunk_index=idx,
+            text=(
+                "Section 14.2: Project Helios allocated $742.5 million under grant ID HLX-8801."
+                if idx == target_index
+                else f"Routine administrative appendix paragraph number {idx} without target metrics."
+            ),
+            locator_type="page",
+            locator={"page_number": (idx // 10) + 1},
+        )
+        for idx in range(total_chunks)
+    ]
+    assert service.index_chunks("pdf", "doc-large", chunks) == total_chunks
+
+    # Index another document containing the same target terms to verify isolation.
+    service.index_chunks(
+        "pdf",
+        "doc-other",
+        [
+            TextChunk(
+                source_type="pdf",
+                source_id="doc-other",
+                chunk_index=0,
+                text="Project Helios allocated $742.5 million under grant ID HLX-8801 in doc-other.",
+                locator_type="page",
+                locator={"page_number": 1},
+            )
+        ],
+    )
+
+    # Include "Water" in the query so FakeEmbeddingProvider encodes it on vec[0],
+    # giving 0.0 dense cosine similarity against all vec[3] document chunks.
+    results = service.retrieve(
+        "Water Project Helios $742.5 million grant HLX-8801",
+        document_id="doc-large",
+        top_k=3,
+    )
+    assert results
+    assert results[0].document_id == "doc-large"
+    assert results[0].chunk_index == target_index
+    assert "HLX-8801" in results[0].text
+    assert all(r.document_id == "doc-large" for r in results)
+
+
+def test_list_source_passages_unbounded_pagination_and_deterministic_order():
+    """list_source_passages(limit=None) paginates past 500 chunks in deterministic order."""
+    embedder = FakeEmbeddingProvider()
+    store = QdrantVectorStore(path=":memory:", collection_name="pagination_test", vector_size=768)
+    service = EvidenceRetrievalService(embedding_provider=embedder, vector_store=store)
+
+    total_chunks = 650
+    chunks = [
+        TextChunk(
+            source_type="pdf",
+            source_id="doc-paginated",
+            chunk_index=idx,
+            text=f"Chunk {idx} content.",
+            locator_type="page",
+            locator={"page_number": (idx // 10) + 1},
+        )
+        for idx in range(total_chunks)
+    ]
+    service.index_chunks("pdf", "doc-paginated", chunks)
+
+    full_pool = store.list_source_passages(document_id="doc-paginated", limit=None)
+    assert len(full_pool) == total_chunks
+    assert [p.chunk_index for p in full_pool] == list(range(total_chunks))
+
+    bounded_pool = store.list_source_passages(document_id="doc-paginated")
+    assert len(bounded_pool) == 500
+
+    with pytest.raises(ValueError, match="limit must be positive"):
+        store.list_source_passages(document_id="doc-paginated", limit=0)

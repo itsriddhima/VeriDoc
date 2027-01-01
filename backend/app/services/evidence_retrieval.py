@@ -140,10 +140,12 @@ class EvidenceRetrievalService:
         if not self.hybrid_search:
             return dense_passages[:limit]
 
+        is_source_scoped = document_id is not None or source_id is not None
         pool = self.vector_store.list_source_passages(
             source_type=source_type,
             source_id=source_id,
             document_id=document_id,
+            limit=None if is_source_scoped else 500,
         )
         if not pool:
             return dense_passages[:limit]

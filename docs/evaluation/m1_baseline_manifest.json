@@ -1,0 +1,355 @@
+{
+  "schema_version": "1.0.0",
+  "milestone_id": "M1",
+  "baseline_git_sha": "7b703723c96a733d2cf5a03eb4bef86844485c4f",
+  "working_tree_dirty": false,
+  "tracked_diff_sha256": null,
+  "profiles": {
+    "real_v1_ebench_deberta_fp32": {
+      "profile_id": "real_v1_ebench_deberta_fp32",
+      "local_run_label": "m1_baseline_7b70372_deberta_e2c_parity",
+      "recorded_at_utc": "2027-01-02T04:51:11Z",
+      "git": {
+        "repository": "itsriddhima/VeriDoc",
+        "branch": "main",
+        "git_sha": "7b703723c96a733d2cf5a03eb4bef86844485c4f",
+        "working_tree_dirty": false,
+        "tracked_status_porcelain": "",
+        "tracked_diff_sha256": null
+      },
+      "protected_pdf_extractor_sha256": "67d978c1a87e3654d2b9ff06d1149fc304dd7443fedcdeb70fb227aefc3dcfeb",
+      "dataset": {
+        "dataset_id": "vm_p1_relevance_real_v1",
+        "version": "1.0.0",
+        "frozen_date": "2026-12-27",
+        "manifest_sha256": "59cb56b9a926df5657f010c060647e63ffccdf389283995b5f77c3dc73678b99",
+        "dataset_sha256": "6c1130ab507ef4abafef29b085c03a0bf03a43bf8d7281906cc9676f931c0c4e",
+        "claims_v1_jsonl_sha256": "fd9584d7249db55582807b331d2ad4c8d0d2c8ada8cc33acd65dea12d0a74069",
+        "annotations_v1_jsonl_sha256": "aa32ee1eedf7774741b9c772a2179f2c05cf44b57f2faf802df6e2fd01602aa7",
+        "gold_evidence_passages_v1_jsonl_sha256": "3fa4d987a0c79f97bc96b2df1e2b2a205df696bfd2d281bc8e1d82a371f495b4",
+        "total_documents": 4,
+        "total_claims": 32,
+        "label_distribution": {
+          "SUPPORTED": 16,
+          "CONTRADICTED": 8,
+          "INSUFFICIENT_EVIDENCE": 8
+        },
+        "claim_type_tag_counts": {
+          "direct_factual": 12,
+          "fiscal_year_comparison": 16,
+          "multi_passage": 2,
+          "numeric": 29,
+          "paraphrased_factual": 4,
+          "similar_entity_different_metric": 10,
+          "table_or_footnote": 11,
+          "unit_currency": 22
+        },
+        "reviewer_limitation": "Two separate blind raw-PDF verification passes performed by a single author/engineer; no multi-annotator Cohen's kappa is claimed."
+      },
+      "nli_model": {
+        "model_key": "deberta_fp32",
+        "alias": "deberta_v3_base_mfa_fp32",
+        "model_id": "Xenova/DeBERTa-v3-base-mnli-fever-anli",
+        "model_revision": "72a1ce83a0144efaf828b3c3844320a61197a53d",
+        "onnx_filename": "onnx/model.onnx",
+        "onnx_sha256": "e57f99375329a2318d9cf67ef683e6cfcc8c3e57f313ab2f2809e0a2c93fdad4",
+        "companion_file_sha256": {
+          "config.json": "4a5f8b1df58dba69e3588255c297e6ad1a70dc8b6312990959f3a3032c892738",
+          "tokenizer.json": "a86f883318afa11c8c10466f1bf4efaeb6ded28a52cbe57217a8fa0d0a2a87df",
+          "tokenizer_config.json": "d8d3bb123b99317634d5ee3d1d2d8b2ddb01510a0654687fc2639a5347a7291f"
+        },
+        "expected_labels": {
+          "0": "entailment",
+          "1": "neutral",
+          "2": "contradiction"
+        },
+        "precision": "fp32",
+        "execution_provider": "CPUExecutionProvider",
+        "max_length": 512,
+        "batch_size": 8,
+        "num_threads": 4,
+        "max_pairs": 50
+      },
+      "retrieval_configuration": {
+        "chunk_size": 800,
+        "chunk_overlap": 120,
+        "retrieval_top_k": 5,
+        "hybrid_search_enabled": true,
+        "hybrid_rrf_k": 60,
+        "hybrid_candidate_limit": 10,
+        "ollama_base_url": "http://localhost:11434",
+        "ollama_embedding_model": "nomic-embed-text",
+        "ollama_model_metadata": {
+          "name": "nomic-embed-text:latest",
+          "digest": "0a109f422b47e3a30ba2b10eca18548e944e8a23073ee3f3e947efcf3c45e59f",
+          "size_bytes": 274302450,
+          "details": {
+            "parent_model": "",
+            "format": "gguf",
+            "family": "nomic-bert",
+            "families": [
+              "nomic-bert"
+            ],
+            "parameter_size": "137M",
+            "quantization_level": "F16",
+            "context_length": 2048,
+            "embedding_length": 768,
+            "runner": "ggml"
+          }
+        },
+        "embedding_dimensions": 768,
+        "harness_exact_text_embedding_cache": true
+      },
+      "relevance_configuration": {
+        "window_strategy": "window_2",
+        "min_anchor_coverage": 0.5,
+        "min_matched_anchors": 2,
+        "issuer_context_enabled": true,
+        "issuer_context_summary": {
+          "total_events": 101,
+          "counts": {
+            "applied": 101,
+            "missing": 0,
+            "invalid": 0,
+            "overflow_fallback": 0
+          }
+        }
+      },
+      "nli_thresholds_and_guards": {
+        "policy_profile": "experimental_m1_6",
+        "min_decisive_probability": 0.5,
+        "min_entailment_probability": 0.8,
+        "min_contradiction_probability": 0.75,
+        "min_conflict_probability": 0.6,
+        "min_supporting_sources": 1,
+        "entailment_guard_enabled": true,
+        "contradiction_guard_enabled": true,
+        "arithmetic_reasoning_enabled": true,
+        "overlap_conflict_resolution_enabled": true
+      },
+      "runtime_environment": {
+        "python_version": "3.11.9 (tags/v3.11.9:de54cf5, Apr  2 2024, 10:12:12) [MSC v.1938 64 bit (AMD64)]",
+        "os_platform": "Windows-10-10.0.26300-SP0",
+        "cpu_model": "13th Gen Intel(R) Core(TM) i5-13420H",
+        "physical_cpu_cores": 8,
+        "logical_cpu_cores": 12,
+        "total_ram_gb": 15.67,
+        "dependencies": {
+          "fastapi": "0.165.0",
+          "pydantic": "2.14.4",
+          "qdrant-client": "1.20.0",
+          "onnxruntime": "1.32.0",
+          "tokenizers": "0.23.3",
+          "huggingface-hub": "1.33.0",
+          "httpx": "0.29.0",
+          "PyMuPDF": "2.2",
+          "pypdf": "7.2.0",
+          "SQLAlchemy": "2.1.9",
+          "psutil": "7.2.2",
+          "numpy": "2.4.6"
+        }
+      },
+      "qdrant_isolation": {
+        "isolated_qdrant_dir": "scratch/m1_baseline_real_v1_qdrant",
+        "collection_name": "veridoc_real_v1_chunks",
+        "distance_metric": "Cosine",
+        "total_chunks": 3294,
+        "chunk_counts_by_document_id": {
+          "d827b4a6-5657-5f77-b8b1-5295218ca8aa": 927,
+          "47c8600d-2be8-5db3-84db-6fde56249a35": 673,
+          "c727eb91-525e-5894-857c-81a4671eb089": 770,
+          "7566fa55-03ed-5133-b015-7e854a2efc1b": 924
+        },
+        "page_counts_by_document_id": {
+          "d827b4a6-5657-5f77-b8b1-5295218ca8aa": 133,
+          "47c8600d-2be8-5db3-84db-6fde56249a35": 107,
+          "c727eb91-525e-5894-857c-81a4671eb089": 140,
+          "7566fa55-03ed-5133-b015-7e854a2efc1b": 124
+        },
+        "indexed_doc_hashes": {
+          "d827b4a6-5657-5f77-b8b1-5295218ca8aa": "b780bc8f88d6195e52ebdf36124b9778d534691835809ebcfadcb1924215e190",
+          "47c8600d-2be8-5db3-84db-6fde56249a35": "c47b10b858218952e634dc1d24140bd188b06d58b071ded2d5f4f57324cc4514",
+          "c727eb91-525e-5894-857c-81a4671eb089": "81b135194e18de97e3676dd9261180bd912cd90d431b0e923637c7bcdc7acab4",
+          "7566fa55-03ed-5133-b015-7e854a2efc1b": "d66831e14c6d15663df5ed9c140a28c64561a1800fdff1f8f89f3430919e9531"
+        },
+        "production_qdrant_touched": false,
+        "production_sqlite_touched": false
+      },
+      "run_conditions": {
+        "repetitions": 1,
+        "cold_start_captured": true,
+        "nli_warmup_calls_before_timed_loop": 1,
+        "document_pool_preloaded_for_harness_diagnostics": true
+      }
+    },
+    "real_v1_prod_default_minilm_fp32": {
+      "profile_id": "real_v1_prod_default_minilm_fp32",
+      "local_run_label": "m1_baseline_7b70372_minilm_prod_default",
+      "recorded_at_utc": "2027-01-02T05:12:59Z",
+      "git": {
+        "repository": "itsriddhima/VeriDoc",
+        "branch": "main",
+        "git_sha": "7b703723c96a733d2cf5a03eb4bef86844485c4f",
+        "working_tree_dirty": false,
+        "tracked_status_porcelain": "",
+        "tracked_diff_sha256": null
+      },
+      "protected_pdf_extractor_sha256": "67d978c1a87e3654d2b9ff06d1149fc304dd7443fedcdeb70fb227aefc3dcfeb",
+      "dataset": {
+        "dataset_id": "vm_p1_relevance_real_v1",
+        "version": "1.0.0",
+        "frozen_date": "2026-12-27",
+        "manifest_sha256": "59cb56b9a926df5657f010c060647e63ffccdf389283995b5f77c3dc73678b99",
+        "dataset_sha256": "6c1130ab507ef4abafef29b085c03a0bf03a43bf8d7281906cc9676f931c0c4e",
+        "claims_v1_jsonl_sha256": "fd9584d7249db55582807b331d2ad4c8d0d2c8ada8cc33acd65dea12d0a74069",
+        "annotations_v1_jsonl_sha256": "aa32ee1eedf7774741b9c772a2179f2c05cf44b57f2faf802df6e2fd01602aa7",
+        "gold_evidence_passages_v1_jsonl_sha256": "3fa4d987a0c79f97bc96b2df1e2b2a205df696bfd2d281bc8e1d82a371f495b4",
+        "total_documents": 4,
+        "total_claims": 32,
+        "label_distribution": {
+          "SUPPORTED": 16,
+          "CONTRADICTED": 8,
+          "INSUFFICIENT_EVIDENCE": 8
+        },
+        "claim_type_tag_counts": {
+          "direct_factual": 12,
+          "fiscal_year_comparison": 16,
+          "multi_passage": 2,
+          "numeric": 29,
+          "paraphrased_factual": 4,
+          "similar_entity_different_metric": 10,
+          "table_or_footnote": 11,
+          "unit_currency": 22
+        },
+        "reviewer_limitation": "Two separate blind raw-PDF verification passes performed by a single author/engineer; no multi-annotator Cohen's kappa is claimed."
+      },
+      "nli_model": {
+        "model_key": "minilm",
+        "alias": "minilm_l6_fp32",
+        "model_id": "cross-encoder/nli-MiniLM2-L6-H768",
+        "model_revision": "b95119ce93d3e065de6214e38cd4a97b0f2f2c6d",
+        "onnx_filename": "onnx/model.onnx",
+        "onnx_sha256": "807d33fffefd95ad60e2a91f54eed50a92aa53c077945a6842bb587a49a3fdf3",
+        "companion_file_sha256": {
+          "config.json": "8b0e41caff7567c0f53e6983f35591c3dec59507c9173ab125c5823394fb57f3",
+          "tokenizer.json": "82139106e603ee4e1d5bc99d056ccbed5a92bc24848b1b5a7137c26e00d0dbf6",
+          "tokenizer_config.json": "e06f5c3c435fc0255b08b5574cd574eec685390f60c85b27f83d785eb8ecaaa1"
+        },
+        "expected_labels": {
+          "0": "contradiction",
+          "1": "entailment",
+          "2": "neutral"
+        },
+        "precision": "fp32",
+        "execution_provider": "CPUExecutionProvider",
+        "max_length": 512,
+        "batch_size": 8,
+        "num_threads": 4,
+        "max_pairs": 50
+      },
+      "retrieval_configuration": {
+        "chunk_size": 800,
+        "chunk_overlap": 120,
+        "retrieval_top_k": 5,
+        "hybrid_search_enabled": true,
+        "hybrid_rrf_k": 60,
+        "hybrid_candidate_limit": 10,
+        "ollama_base_url": "http://localhost:11434",
+        "ollama_embedding_model": "nomic-embed-text",
+        "ollama_model_metadata": {
+          "name": "nomic-embed-text:latest",
+          "digest": "0a109f422b47e3a30ba2b10eca18548e944e8a23073ee3f3e947efcf3c45e59f",
+          "size_bytes": 274302450,
+          "details": {
+            "parent_model": "",
+            "format": "gguf",
+            "family": "nomic-bert",
+            "families": [
+              "nomic-bert"
+            ],
+            "parameter_size": "137M",
+            "quantization_level": "F16",
+            "context_length": 2048,
+            "embedding_length": 768,
+            "runner": "ggml"
+          }
+        },
+        "embedding_dimensions": 768,
+        "harness_exact_text_embedding_cache": false
+      },
+      "relevance_configuration": {
+        "window_strategy": "window_2",
+        "min_anchor_coverage": 0.5,
+        "min_matched_anchors": 2,
+        "issuer_context_enabled": false,
+        "issuer_context_summary": null
+      },
+      "nli_thresholds_and_guards": {
+        "policy_profile": "experimental_m1_6",
+        "min_decisive_probability": 0.5,
+        "min_entailment_probability": 0.8,
+        "min_contradiction_probability": 0.75,
+        "min_conflict_probability": 0.6,
+        "min_supporting_sources": 1,
+        "entailment_guard_enabled": true,
+        "contradiction_guard_enabled": true,
+        "arithmetic_reasoning_enabled": true,
+        "overlap_conflict_resolution_enabled": false
+      },
+      "runtime_environment": {
+        "python_version": "3.11.9 (tags/v3.11.9:de54cf5, Apr  2 2024, 10:12:12) [MSC v.1938 64 bit (AMD64)]",
+        "os_platform": "Windows-10-10.0.26300-SP0",
+        "cpu_model": "13th Gen Intel(R) Core(TM) i5-13420H",
+        "physical_cpu_cores": 8,
+        "logical_cpu_cores": 12,
+        "total_ram_gb": 15.67,
+        "dependencies": {
+          "fastapi": "0.165.0",
+          "pydantic": "2.14.4",
+          "qdrant-client": "1.20.0",
+          "onnxruntime": "1.32.0",
+          "tokenizers": "0.23.3",
+          "huggingface-hub": "1.33.0",
+          "httpx": "0.29.0",
+          "PyMuPDF": "2.2",
+          "pypdf": "7.2.0",
+          "SQLAlchemy": "2.1.9",
+          "psutil": "7.2.2",
+          "numpy": "2.4.6"
+        }
+      },
+      "qdrant_isolation": {
+        "isolated_qdrant_dir": "scratch/m1_baseline_real_v1_qdrant",
+        "collection_name": "veridoc_real_v1_chunks",
+        "distance_metric": "Cosine",
+        "total_chunks": 3294,
+        "chunk_counts_by_document_id": {
+          "d827b4a6-5657-5f77-b8b1-5295218ca8aa": 927,
+          "47c8600d-2be8-5db3-84db-6fde56249a35": 673,
+          "c727eb91-525e-5894-857c-81a4671eb089": 770,
+          "7566fa55-03ed-5133-b015-7e854a2efc1b": 924
+        },
+        "page_counts_by_document_id": {
+          "d827b4a6-5657-5f77-b8b1-5295218ca8aa": 133,
+          "47c8600d-2be8-5db3-84db-6fde56249a35": 107,
+          "c727eb91-525e-5894-857c-81a4671eb089": 140,
+          "7566fa55-03ed-5133-b015-7e854a2efc1b": 124
+        },
+        "indexed_doc_hashes": {
+          "d827b4a6-5657-5f77-b8b1-5295218ca8aa": "b780bc8f88d6195e52ebdf36124b9778d534691835809ebcfadcb1924215e190",
+          "47c8600d-2be8-5db3-84db-6fde56249a35": "c47b10b858218952e634dc1d24140bd188b06d58b071ded2d5f4f57324cc4514",
+          "c727eb91-525e-5894-857c-81a4671eb089": "81b135194e18de97e3676dd9261180bd912cd90d431b0e923637c7bcdc7acab4",
+          "7566fa55-03ed-5133-b015-7e854a2efc1b": "d66831e14c6d15663df5ed9c140a28c64561a1800fdff1f8f89f3430919e9531"
+        },
+        "production_qdrant_touched": false,
+        "production_sqlite_touched": false
+      },
+      "run_conditions": {
+        "repetitions": 1,
+        "cold_start_captured": true,
+        "nli_warmup_calls_before_timed_loop": 1,
+        "document_pool_preloaded_for_harness_diagnostics": true
+      }
+    }
+  }
+}

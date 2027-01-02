@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import FrozenInstanceError
+import hashlib
 import importlib.util
 import json
 from pathlib import Path
@@ -40,14 +41,6 @@ from tests.test_nli_provider import (
 
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-MANIFEST_PATH = (
-    REPO_ROOT
-    / "benchmarks"
-    / "datasets"
-    / "vm_p1_relevance_real_v1"
-    / "manifests"
-    / "dataset_manifest.json"
-)
 EXPERIMENT_CONFIG_PATH = REPO_ROOT / "benchmarks" / "config" / "e1a_issuer_context_v1.json"
 EVAL_HARNESS_PATH = REPO_ROOT / "benchmarks" / "scripts" / "run_vm_p1_relevance_real_eval.py"
 
@@ -458,6 +451,142 @@ def test_failed_inference_records_no_stale_events_and_next_success_records_only_
     assert events[0].issuer == "Fortinet, Inc."
 
 
+def _synthetic_four_source_manifest() -> dict[str, Any]:
+    """Build an inline synthetic four-document manifest with zero private dataset dependency."""
+    return {
+        "dataset_id": "synthetic_issuer_context_fixture_v1",
+        "version": "1.0.0",
+        "documents": [
+            {
+                "doc_key": "DOC-ALPHA-2025",
+                "document_id": "11111111-1111-5111-8111-111111111111",
+                "filename": "alpha_fy2025_form_10k.pdf",
+                "relative_path": "source_documents/alpha_fy2025_form_10k.pdf",
+                "publisher": (
+                    "Northwind Analytics, Inc. "
+                    "(filed with the U.S. Securities and Exchange Commission via EDGAR)"
+                ),
+                "page_count": 10,
+                "sha256": "a" * 64,
+            },
+            {
+                "doc_key": "DOC-BETA-2025",
+                "document_id": "22222222-2222-5222-8222-222222222222",
+                "filename": "beta_fy2025_annual_report.pdf",
+                "relative_path": "source_documents/beta_fy2025_annual_report.pdf",
+                "publisher": (
+                    "Contoso Cloud Corp. "
+                    "(filed with the U.S. Securities and Exchange Commission via EDGAR)"
+                ),
+                "page_count": 12,
+                "sha256": "b" * 64,
+            },
+            {
+                "doc_key": "DOC-GAMMA-2025",
+                "document_id": "33333333-3333-5333-8333-333333333333",
+                "filename": "gamma_2025_ars.pdf",
+                "relative_path": "source_documents/gamma_2025_ars.pdf",
+                "publisher": (
+                    "Fabrikam Semiconductors Incorporated "
+                    "(filed with the U.S. Securities and Exchange Commission via EDGAR)"
+                ),
+                "page_count": 14,
+                "sha256": "c" * 64,
+            },
+            {
+                "doc_key": "DOC-DELTA-2026",
+                "document_id": "44444444-4444-5444-8444-444444444444",
+                "filename": "delta_fy2026_ars.pdf",
+                "relative_path": "source_documents/delta_fy2026_ars.pdf",
+                "publisher": (
+                    "Litware Networks, Inc. "
+                    "(filed with the U.S. Securities and Exchange Commission via EDGAR)"
+                ),
+                "page_count": 8,
+                "sha256": "d" * 64,
+            },
+        ],
+    }
+
+
+def _write_synthetic_dataset_fixture(dataset_dir: Path) -> dict[str, Any]:
+    """Create a minimal temporary dataset fixture with valid SHA-256 manifest hashes."""
+    claims_dir = dataset_dir / "claims"
+    ann_dir = dataset_dir / "annotations"
+    ev_dir = dataset_dir / "evidence"
+    manifests_dir = dataset_dir / "manifests"
+    for sub in (claims_dir, ann_dir, ev_dir, manifests_dir):
+        sub.mkdir(parents=True, exist_ok=True)
+
+    doc_id = "11111111-1111-5111-8111-111111111111"
+    claims_bytes = (
+        json.dumps(
+            {
+                "claim_id": "SYN-001",
+                "doc_key": "DOC-ALPHA-2025",
+                "document_id": doc_id,
+                "claim_text": "Northwind Analytics reported revenue of $120 million in FY2025.",
+            }
+        )
+        + "\n"
+    ).encode("utf-8")
+    ann_bytes = (
+        json.dumps(
+            {
+                "claim_id": "SYN-001",
+                "doc_key": "DOC-ALPHA-2025",
+                "document_id": doc_id,
+                "claim_types": ["direct_factual", "numeric"],
+                "claim_text": "Northwind Analytics reported revenue of $120 million in FY2025.",
+                "ground_truth_label": "SUPPORTED",
+                "gold_pages": [3],
+                "also_valid_pages": [],
+            }
+        )
+        + "\n"
+    ).encode("utf-8")
+    ev_bytes = (
+        json.dumps(
+            {
+                "claim_id": "SYN-001",
+                "ground_truth_label": "SUPPORTED",
+                "gold_pages": [3],
+                "also_valid_pages": [],
+                "distinctive_match_substrings": ["revenue", "$120 million"],
+                "require_all_substrings_in_single_passage": True,
+            }
+        )
+        + "\n"
+    ).encode("utf-8")
+
+    claims_path = claims_dir / "claims_v1.jsonl"
+    ann_path = ann_dir / "annotations_v1.jsonl"
+    ev_path = ev_dir / "gold_evidence_passages_v1.jsonl"
+    claims_path.write_bytes(claims_bytes)
+    ann_path.write_bytes(ann_bytes)
+    ev_path.write_bytes(ev_bytes)
+
+    claims_sha = hashlib.sha256(claims_bytes).hexdigest()
+    ann_sha = hashlib.sha256(ann_bytes).hexdigest()
+    ev_sha = hashlib.sha256(ev_bytes).hexdigest()
+    dataset_sha = hashlib.sha256(
+        f"{claims_sha}:{ann_sha}:{ev_sha}".encode("utf-8")
+    ).hexdigest()
+
+    manifest = _synthetic_four_source_manifest()
+    manifest["hashes"] = {
+        "dataset_sha256": dataset_sha,
+        "claims_v1_jsonl_sha256": claims_sha,
+        "annotations_v1_jsonl_sha256": ann_sha,
+        "gold_evidence_passages_v1_jsonl_sha256": ev_sha,
+    }
+    (manifests_dir / "dataset_manifest.json").write_text(
+        json.dumps(manifest, indent=2) + "\n",
+        encoding="utf-8",
+    )
+    return manifest
+
+
 def test_protected_run_labels_refuse_overwrite_and_e1a_remains_usable(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -471,20 +600,44 @@ def test_protected_run_labels_refuse_overwrite_and_e1a_remains_usable(
     }
     assert expected_protected.issubset(harness.PROTECTED_RUN_LABELS)
 
+    fake_results_root = tmp_path / "results"
+    monkeypatch.setattr(harness, "RESULTS_ROOT", fake_results_root)
+    monkeypatch.setattr(harness, "ISOLATED_QDRANT_DIR", tmp_path / "qdrant")
+    # Point DATASET_DIR at a non-existent folder first to prove protected labels are rejected
+    # before any dataset access occurs.
+    monkeypatch.setattr(harness, "DATASET_DIR", tmp_path / "absent_dataset")
+
     for label in sorted(expected_protected):
         with pytest.raises(SystemExit, match=f"Refusing to overwrite protected.*{label}"):
             harness.run_evaluation(label, "deberta_fp32", overwrite=True)
+
+    # Also verify non-empty existing results directories are never silently overwritten when overwrite=False.
+    existing_run_dir = fake_results_root / "custom_existing_run"
+    existing_run_dir.mkdir(parents=True, exist_ok=True)
+    existing_marker = existing_run_dir / "verification_metrics.json"
+    existing_marker.write_text('{"preserved": true}\n', encoding="utf-8")
+    with pytest.raises(SystemExit, match="Refusing to overwrite existing results directory"):
+        harness.run_evaluation("custom_existing_run", "deberta_fp32", overwrite=False)
+    assert existing_marker.read_text(encoding="utf-8") == '{"preserved": true}\n'
 
     exp_cfg = json.loads(EXPERIMENT_CONFIG_PATH.read_text(encoding="utf-8"))
     e1a_label = exp_cfg["run_label"]
     assert e1a_label == "e1a_issuer_context_v1"
     assert e1a_label not in harness.PROTECTED_RUN_LABELS
 
-    # Verify E1-A output directory passes the overwrite/protection guard when redirected to a temp dir.
-    fake_results_root = tmp_path / "results"
-    monkeypatch.setattr(harness, "RESULTS_ROOT", fake_results_root)
+    # Point DATASET_DIR at a temporary synthetic fixture with valid SHA-256 hashes.
+    synthetic_dataset_dir = tmp_path / "synthetic_dataset"
+    expected_manifest = _write_synthetic_dataset_fixture(synthetic_dataset_dir)
+    monkeypatch.setattr(harness, "DATASET_DIR", synthetic_dataset_dir)
+
+    captured_manifests: list[dict[str, Any]] = []
     sentinel_error = RuntimeError("reached_post_guard")
-    monkeypatch.setattr(harness, "ensure_indexed", lambda *_a, **_kw: (_ for _ in ()).throw(sentinel_error))
+
+    def _sentinel_ensure_indexed(manifest: dict[str, Any], _qdrant_dir: Path) -> dict[str, Any]:
+        captured_manifests.append(manifest)
+        raise sentinel_error
+
+    monkeypatch.setattr(harness, "ensure_indexed", _sentinel_ensure_indexed)
 
     with pytest.raises(RuntimeError, match="reached_post_guard"):
         harness.run_evaluation(
@@ -494,39 +647,118 @@ def test_protected_run_labels_refuse_overwrite_and_e1a_remains_usable(
             enable_issuer_context=True,
             experiment_config_path=str(EXPERIMENT_CONFIG_PATH),
         )
+    assert len(captured_manifests) == 1
+    assert captured_manifests[0]["dataset_id"] == expected_manifest["dataset_id"]
     assert (fake_results_root / e1a_label).is_dir()
 
 
 def test_manifest_mapping_builder_and_separate_experiment_config() -> None:
     harness = _load_eval_harness_module()
-    manifest = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
+    manifest = _synthetic_four_source_manifest()
     ctx_map = harness.build_issuer_context_map_from_manifest(manifest)
 
     assert isinstance(ctx_map, MappingProxyType)
     assert len(ctx_map) == 4
     expected_issuers = {
-        ("pdf", "d827b4a6-5657-5f77-b8b1-5295218ca8aa"): "Fortinet, Inc.",
-        ("pdf", "47c8600d-2be8-5db3-84db-6fde56249a35"): "Datadog, Inc.",
-        ("pdf", "c727eb91-525e-5894-857c-81a4671eb089"): "Texas Instruments Incorporated",
-        ("pdf", "7566fa55-03ed-5133-b015-7e854a2efc1b"): "Cisco Systems, Inc.",
+        ("pdf", "11111111-1111-5111-8111-111111111111"): "Northwind Analytics, Inc.",
+        ("pdf", "22222222-2222-5222-8222-222222222222"): "Contoso Cloud Corp.",
+        ("pdf", "33333333-3333-5333-8333-333333333333"): "Fabrikam Semiconductors Incorporated",
+        ("pdf", "44444444-4444-5444-8444-444444444444"): "Litware Networks, Inc.",
     }
+    filenames = {doc["filename"] for doc in manifest["documents"]}
     for key, issuer in expected_issuers.items():
         assert ctx_map[key].issuer == issuer
         assert not ctx_map[key].issuer.lower().endswith(".pdf")
+        assert ctx_map[key].issuer not in filenames
+
+    # Mapping and entries are strictly immutable.
+    with pytest.raises(TypeError):
+        ctx_map[("pdf", "55555555-5555-5555-8555-555555555555")] = object()  # type: ignore[index]
+    with pytest.raises(FrozenInstanceError):
+        ctx_map[("pdf", "11111111-1111-5111-8111-111111111111")].issuer = "Mutated Corp."  # type: ignore[misc]
 
     # Duplicate document_id rejected.
-    dup_manifest = {"documents": [manifest["documents"][0], manifest["documents"][0]]}
+    dup_manifest = {"documents": [manifest["documents"][0], dict(manifest["documents"][0])]}
     with pytest.raises(ValueError, match="Duplicate source metadata"):
         harness.build_issuer_context_map_from_manifest(dup_manifest)
 
-    # Missing publisher rejected (never falls back to filename).
-    bad_doc = dict(manifest["documents"][0])
-    bad_doc["publisher"] = ""
-    with pytest.raises(ValueError, match="publisher"):
-        harness.build_issuer_context_map_from_manifest({"documents": [bad_doc]})
+    # Missing or blank publisher rejected (filename must never be used as an issuer fallback).
+    for bad_publisher in ("", "   ", None, "   (filed with SEC)"):
+        bad_doc = dict(manifest["documents"][0])
+        bad_doc["filename"] = "fallback_issuer_10k.pdf"
+        bad_doc["publisher"] = bad_publisher
+        with pytest.raises(ValueError, match="publisher|empty issuer"):
+            harness.build_issuer_context_map_from_manifest({"documents": [bad_doc]})
 
-    # Separate experiment config preserves table_windows_v1.
+    # Separate tracked experiment config remains readable and preserves table_windows_v1.
+    assert EXPERIMENT_CONFIG_PATH.is_file()
     exp_cfg = json.loads(EXPERIMENT_CONFIG_PATH.read_text(encoding="utf-8"))
+    assert exp_cfg["experiment_id"] == "e1a_issuer_context_v1"
+    assert exp_cfg["run_label"] == "e1a_issuer_context_v1"
     assert exp_cfg["run_label"] != "table_windows_v1"
     assert exp_cfg["enable_issuer_context"] is True
+    assert "filename" in exp_cfg["excluded_fields"]
     assert "table_windows_v1" in exp_cfg["preserve_existing_runs"]
+
+
+def test_missing_benchmark_dataset_produces_informative_error_without_creating_results(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    harness = _load_eval_harness_module()
+    fake_results_root = tmp_path / "results"
+    absent_dataset_dir = tmp_path / "missing_vm_p1_dataset"
+    monkeypatch.setattr(harness, "RESULTS_ROOT", fake_results_root)
+    monkeypatch.setattr(harness, "DATASET_DIR", absent_dataset_dir)
+    monkeypatch.setattr(
+        harness,
+        "ensure_indexed",
+        lambda *_a, **_kw: (_ for _ in ()).throw(AssertionError("ensure_indexed must not run")),
+    )
+
+    with pytest.raises(FileNotFoundError, match="benchmark dataset.*missing"):
+        harness.run_evaluation("e1a_issuer_context_v1", "deberta_fp32", overwrite=False)
+    assert not (fake_results_root / "e1a_issuer_context_v1").exists()
+
+    # Partial dataset (manifest exists, claims file missing) also reports the specific missing file.
+    partial_dataset_dir = tmp_path / "partial_dataset"
+    _write_synthetic_dataset_fixture(partial_dataset_dir)
+    (partial_dataset_dir / "claims" / "claims_v1.jsonl").unlink()
+    monkeypatch.setattr(harness, "DATASET_DIR", partial_dataset_dir)
+
+    with pytest.raises(FileNotFoundError, match="claims/claims_v1\\.jsonl"):
+        harness.run_evaluation("e1a_issuer_context_v1", "deberta_fp32", overwrite=False)
+    assert not (fake_results_root / "e1a_issuer_context_v1").exists()
+
+
+def test_dataset_sha256_verification_is_enforced_and_not_bypassed(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    harness = _load_eval_harness_module()
+    fake_results_root = tmp_path / "results"
+    monkeypatch.setattr(harness, "RESULTS_ROOT", fake_results_root)
+    monkeypatch.setattr(
+        harness,
+        "ensure_indexed",
+        lambda *_a, **_kw: (_ for _ in ()).throw(AssertionError("ensure_indexed must not run")),
+    )
+
+    tamper_targets = (
+        ("claims", "claims_v1.jsonl"),
+        ("annotations", "annotations_v1.jsonl"),
+        ("evidence", "gold_evidence_passages_v1.jsonl"),
+    )
+    for idx, (subdir, filename) in enumerate(tamper_targets):
+        dataset_dir = tmp_path / f"tampered_{idx}"
+        _write_synthetic_dataset_fixture(dataset_dir)
+        target_file = dataset_dir / subdir / filename
+        target_file.write_text(
+            target_file.read_text(encoding="utf-8") + '{"tampered": true}\n',
+            encoding="utf-8",
+        )
+        monkeypatch.setattr(harness, "DATASET_DIR", dataset_dir)
+
+        with pytest.raises(ValueError, match="SHA-256"):
+            harness.run_evaluation(f"tampered_run_{idx}", "deberta_fp32", overwrite=False)
+        assert not (fake_results_root / f"tampered_run_{idx}").exists()

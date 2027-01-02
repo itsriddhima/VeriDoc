@@ -148,6 +148,62 @@ def sha256_file(path: Path) -> str:
     return h.hexdigest()
 
 
+def load_and_verify_dataset(
+    dataset_dir: Path,
+) -> tuple[dict[str, Any], Path, Path, Path, Path]:
+    """Verify benchmark dataset availability and frozen SHA-256 integrity hashes."""
+    manifest_path = dataset_dir / "manifests" / "dataset_manifest.json"
+    claims_path = dataset_dir / "claims" / "claims_v1.jsonl"
+    ann_path = dataset_dir / "annotations" / "annotations_v1.jsonl"
+    ev_path = dataset_dir / "evidence" / "gold_evidence_passages_v1.jsonl"
+
+    required_files = (
+        ("manifests/dataset_manifest.json", manifest_path),
+        ("claims/claims_v1.jsonl", claims_path),
+        ("annotations/annotations_v1.jsonl", ann_path),
+        ("evidence/gold_evidence_passages_v1.jsonl", ev_path),
+    )
+    missing = [rel for rel, path in required_files if not path.is_file()]
+    if not dataset_dir.is_dir() or missing:
+        missing_detail = ", ".join(missing) if missing else str(dataset_dir)
+        raise FileNotFoundError(
+            f"Required benchmark dataset at '{dataset_dir}' is missing or incomplete "
+            f"(missing: {missing_detail}). Private/local benchmark datasets are excluded from "
+            f"the public repository; place the dataset under '{dataset_dir}' before running evaluation."
+        )
+
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    hashes = manifest.get("hashes")
+    if not isinstance(hashes, dict):
+        raise ValueError(
+            f"Dataset manifest '{manifest_path}' is missing a valid 'hashes' SHA-256 mapping."
+        )
+
+    hash_checks = (
+        ("claims_v1_jsonl_sha256", "claims/claims_v1.jsonl", claims_path),
+        ("annotations_v1_jsonl_sha256", "annotations/annotations_v1.jsonl", ann_path),
+        (
+            "gold_evidence_passages_v1_jsonl_sha256",
+            "evidence/gold_evidence_passages_v1.jsonl",
+            ev_path,
+        ),
+    )
+    for hash_key, rel_label, file_path in hash_checks:
+        expected_sha = hashes.get(hash_key)
+        if not isinstance(expected_sha, str) or not expected_sha.strip():
+            raise ValueError(
+                f"Dataset manifest '{manifest_path}' is missing required SHA-256 key '{hash_key}'."
+            )
+        actual_sha = sha256_file(file_path)
+        if actual_sha != expected_sha:
+            raise ValueError(
+                f"Dataset SHA-256 integrity check failed for '{rel_label}': "
+                f"expected {expected_sha}, got {actual_sha}."
+            )
+
+    return manifest, manifest_path, claims_path, ann_path, ev_path
+
+
 def git_sha() -> str:
     try:
         return (
@@ -815,18 +871,11 @@ def run_evaluation(
         raise SystemExit(
             f"Refusing to overwrite existing results directory {out_dir}. Pass --overwrite if intentional."
         )
+
+    manifest, manifest_path, claims_path, ann_path, ev_path = load_and_verify_dataset(
+        DATASET_DIR
+    )
     out_dir.mkdir(parents=True, exist_ok=True)
-
-    manifest_path = DATASET_DIR / "manifests" / "dataset_manifest.json"
-    claims_path = DATASET_DIR / "claims" / "claims_v1.jsonl"
-    ann_path = DATASET_DIR / "annotations" / "annotations_v1.jsonl"
-    ev_path = DATASET_DIR / "evidence" / "gold_evidence_passages_v1.jsonl"
-
-    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    # Verify frozen dataset integrity hashes before executing
-    assert sha256_file(claims_path) == manifest["hashes"]["claims_v1_jsonl_sha256"]
-    assert sha256_file(ann_path) == manifest["hashes"]["annotations_v1_jsonl_sha256"]
-    assert sha256_file(ev_path) == manifest["hashes"]["gold_evidence_passages_v1_jsonl_sha256"]
 
     index_meta = ensure_indexed(manifest, ISOLATED_QDRANT_DIR)
 
